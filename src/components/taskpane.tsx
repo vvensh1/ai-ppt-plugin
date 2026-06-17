@@ -1,6 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { chatStream, Message } from '../js/apiClient';
+import { SYSTEM_PROMPT }       from '../js/systemPrompt';
+import { tryParseIntent, looksLikeIntent } from '../js/intentParser';
+import { dispatchIntent }      from '../js/renderers';
+import { INTENT_LABELS }       from '../js/intentTypes';
 import './taskpane.css';
+
+const GENERATING_PLACEHOLDER = '⏳ 正在生成图表数据…';
 
 export default function Taskpane() {
   const [messages,  setMessages]  = useState<Message[]>([]);
@@ -14,6 +20,14 @@ export default function Taskpane() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  /** 更新最后一条 assistant 消息的内容 */
+  const setLastMsg = (content: string) =>
+    setMessages(prev => {
+      const next = [...prev];
+      next[next.length - 1] = { role: 'assistant', content };
+      return next;
+    });
+
   const handleSend = async () => {
     const text = inputText.trim();
     if (!text || isLoading) return;
@@ -21,22 +35,33 @@ export default function Taskpane() {
     setError('');
     setInputText('');
 
-    const history: Message[] = [...messages, { role: 'user', content: text }];
-    setMessages([...history, { role: 'assistant', content: '' }]);
+    // 可见消息（不含 system prompt）
+    const visibleHistory: Message[] = [
+      ...messages,
+      { role: 'user', content: text },
+    ];
+
+    // 注入 system prompt 后发给 API（不进入消息状态）
+    const apiMessages: Message[] = [
+      { role: 'system', content: SYSTEM_PROMPT },
+      ...visibleHistory,
+    ];
+
+    setMessages([...visibleHistory, { role: 'assistant', content: '' }]);
     setIsLoading(true);
 
-    const controller = new AbortController();
-    abortRef.current = controller;
+    const controller  = new AbortController();
+    abortRef.current  = controller;
 
+    let fullText = '';
     try {
-      await chatStream(
-        history,
+      fullText = await chatStream(
+        apiMessages,
         (accumulated) => {
-          setMessages(prev => {
-            const next = [...prev];
-            next[next.length - 1] = { role: 'assistant', content: accumulated };
-            return next;
-          });
+          // 若回复像 JSON 指令，显示友好占位符，不暴露原始 JSON
+          setLastMsg(
+            looksLikeIntent(accumulated) ? GENERATING_PLACEHOLDER : accumulated,
+          );
         },
         controller.signal,
       );
@@ -46,9 +71,37 @@ export default function Taskpane() {
         const last = prev[prev.length - 1];
         return last?.content ? prev : prev.slice(0, -1);
       });
+      return;
     } finally {
       abortRef.current = null;
       setIsLoading(false);
+    }
+
+    // ── 尝试解析图表指令 ──────────────────────────────────
+    const intent = tryParseIntent(fullText);
+
+    if (!intent) {
+      // 普通对话：若占位符残留（中途取消了 JSON 生成），清除它
+      setMessages(prev => {
+        const next = [...prev];
+        const last = next[next.length - 1];
+        if (last?.role === 'assistant' && last.content === GENERATING_PLACEHOLDER) {
+          next[next.length - 1] = { role: 'assistant', content: '（已取消）' };
+        }
+        return next;
+      });
+      return;
+    }
+
+    // 有合法 intent → 渲染到 WPS 画布
+    setLastMsg('⚙️ 正在渲染到幻灯片…');
+    try {
+      dispatchIntent(intent);
+      setLastMsg(
+        `✓ ${INTENT_LABELS[intent.intent]} 已插入当前幻灯片`,
+      );
+    } catch (err) {
+      setLastMsg(`⚠️ 渲染失败：${(err as Error).message}`);
     }
   };
 

@@ -1,0 +1,62 @@
+// ── 表格 ──────────────────────────────────────────────
+export interface TableData {
+  headers: string[];
+  rows:    string[][];
+}
+export interface TableIntent {
+  intent: 'table';
+  title?: string;
+  data:   TableData;
+}
+
+// ── SWOT ──────────────────────────────────────────────
+export interface SwotData {
+  strengths:     string[];
+  weaknesses:    string[];
+  opportunities: string[];
+  threats:       string[];
+}
+export interface SwotIntent {
+  intent: 'swot';
+  title?: string;
+  data:   SwotData;
+}
+
+// ── 时间轴 ────────────────────────────────────────────
+export interface TimelineEvent {
+  time:         string;
+  label:        string;
+  description?: string;
+}
+export interface TimelineIntent {
+  intent: 'timeline';
+  title?: string;
+  data:   { events: TimelineEvent[] };
+}
+
+// ── 前后对比 ──────────────────────────────────────────
+export interface ComparisonSide {
+  label: string;
+  items: string[];
+}
+export interface ComparisonIntent {
+  intent: 'comparison';
+  title?: string;
+  data:   { left: ComparisonSide; right: ComparisonSide };
+}
+
+// ── 联合类型 ──────────────────────────────────────────
+export type IntentPayload =
+  | TableIntent
+  | SwotIntent
+  | TimelineIntent
+  | ComparisonIntent;
+
+export type IntentType = IntentPayload['intent'];
+
+export const INTENT_LABELS: Record<IntentType, string> = {
+  table:      '数据表格',
+  swot:       'SWOT 分析图',
+  timeline:   '时间轴',
+  comparison: '前后对比图',
+};

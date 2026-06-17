@@ -1,0 +1,41 @@
+import { IntentPayload, TableIntent } from '../intentTypes';
+import { renderTable } from './tableRenderer';
+
+/** 获取当前激活的幻灯片 */
+function getActiveSlide(): Wpp.Slide {
+  const app = window.Application;
+  if (!app?.ActivePresentation) {
+    throw new Error('请先在 WPS 中打开一个演示文稿');
+  }
+  let idx = 1;
+  try {
+    idx = app.ActiveWindow.View.Slide.SlideIndex;
+  } catch {
+    // 部分 WPS 版本不支持此路径，降级到第一页
+    idx = 1;
+  }
+  return app.ActivePresentation.Slides.Item(idx);
+}
+
+/** 根据 intent 类型调度到对应渲染器 */
+export function dispatchIntent(payload: IntentPayload): void {
+  const slide = getActiveSlide();
+
+  switch (payload.intent) {
+    case 'table':
+      renderTable((payload as TableIntent).data, slide);
+      break;
+
+    case 'swot':
+    case 'timeline':
+    case 'comparison':
+      throw new Error(
+        `"${payload.intent}" 类型图表即将支持，敬请期待 🚧`,
+      );
+
+    default: {
+      const _: never = payload;
+      throw new Error(`未知图表类型: ${(_ as IntentPayload).intent}`);
+    }
+  }
+}
