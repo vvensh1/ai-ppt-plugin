@@ -1,21 +1,70 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { chatStream } from '../js/apiClient';
 import './taskpane.css';
 
 export default function Taskpane() {
+  const [messages,  setMessages]  = useState([]);
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [error,     setError]     = useState('');
+  const bottomRef  = useRef(null);
+  const abortRef   = useRef(null);  // 持有当前请求的 AbortController
 
-  const handleGenerate = () => {
-    if (!inputText.trim() || isLoading) return;
-    // TODO T1.4: 接入 AI 网关
-    console.log('[TaskPane] generate:', inputText);
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  const handleSend = async () => {
+    const text = inputText.trim();
+    if (!text || isLoading) return;
+
+    setError('');
+    setInputText('');
+
+    const history = [...messages, { role: 'user', content: text }];
+    setMessages([...history, { role: 'assistant', content: '' }]);
+    setIsLoading(true);
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      await chatStream(
+        history,
+        (accumulated) => {
+          setMessages(prev => {
+            const next = [...prev];
+            next[next.length - 1] = { role: 'assistant', content: accumulated };
+            return next;
+          });
+        },
+        controller.signal,
+      );
+    } catch (err) {
+      setError(err.message || '请求失败，请检查 AI 服务是否可达');
+      setMessages(prev => {
+        // 如果占位消息内容为空则移除，否则保留已接收部分
+        const last = prev[prev.length - 1];
+        return last?.content ? prev : prev.slice(0, -1);
+      });
+    } finally {
+      abortRef.current = null;
+      setIsLoading(false);
+    }
+  };
+
+  const handleStop = () => {
+    abortRef.current?.abort();
   };
 
   const handleKeyDown = (e) => {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-      handleGenerate();
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();   // 阻止 textarea 换行
+      handleSend();
     }
   };
+
+  const isEmpty = messages.length === 0;
 
   return (
     <div className="tp-root">
@@ -25,37 +74,54 @@ export default function Taskpane() {
         <div className="tp-orb tp-orb--pink" />
       </div>
 
-      <div className="tp-body">
-        <div className="tp-greeting">
+      {isEmpty ? (
+        <div className="tp-greeting-wrap">
           <div className="tp-gem-icon">✦</div>
           <h1 className="tp-hello">你好</h1>
           <p className="tp-subtitle">需要我帮你做什么？</p>
         </div>
-
-        <div className="tp-chips">
-          <button className="tp-chip tp-chip--active">SWOT 分析</button>
-          <button className="tp-chip tp-chip--soon" disabled>大纲生成</button>
-          <button className="tp-chip tp-chip--soon" disabled>图表制作</button>
+      ) : (
+        <div className="tp-messages">
+          {messages.map((msg, i) => (
+            <div key={i} className={`tp-msg tp-msg--${msg.role}`}>
+              {msg.role === 'assistant' && <span className="tp-msg-icon">✦</span>}
+              <div className="tp-msg-bubble">
+                {msg.content}
+                {isLoading && i === messages.length - 1 && msg.role === 'assistant' && (
+                  <span className="tp-cursor" />
+                )}
+              </div>
+            </div>
+          ))}
+          <div ref={bottomRef} />
         </div>
-      </div>
+      )}
+
+      {error && <div className="tp-error">{error}</div>}
 
       <div className="tp-input-wrap">
         <textarea
           className="tp-textarea"
-          placeholder="描述你的内容，AI 将自动生成图表…"
+          placeholder="输入问题，Enter 发送，Shift+Enter 换行…"
           value={inputText}
           onChange={e => setInputText(e.target.value)}
           onKeyDown={handleKeyDown}
+          rows={3}
+          disabled={isLoading}
         />
         <div className="tp-input-footer">
-          <span className="tp-hint">Ctrl + Enter 发送</span>
-          <button
-            className={`tp-send${isLoading ? ' tp-send--loading' : ''}`}
-            onClick={handleGenerate}
-            disabled={!inputText.trim() || isLoading}
-          >
-            {isLoading ? '生成中…' : '生成'}
-          </button>
+          <span className="tp-hint">Shift + Enter 换行</span>
+          {isLoading ? (
+            <button className="tp-stop" onClick={handleStop}>⏹ 停止</button>
+          ) : (
+            <button
+              className="tp-send"
+              onClick={handleSend}
+              disabled={!inputText.trim()}
+            >
+              发送
+            </button>
+          )}
         </div>
       </div>
     </div>
