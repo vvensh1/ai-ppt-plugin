@@ -1,22 +1,29 @@
 const LLM_BASE  = 'http://192.168.191.153:8000';
 const LLM_MODEL = 'DeepSeek-V4-Flash';
 
+export interface Message {
+  role:    'user' | 'assistant' | 'system';
+  content: string;
+}
+
 /**
- * 流式调用 DeepSeek
- * @param {Array}       messages  对话历史
- * @param {Function}    onChunk   每次收到新内容触发，参数为累积全文
- * @param {AbortSignal} signal    传入 AbortController.signal 可中途取消
+ * 流式调用 DeepSeek，每收到新内容触发 onChunk(累积全文)
+ * 传入 AbortController.signal 可中途停止
  */
-export async function chatStream(messages, onChunk, signal) {
+export async function chatStream(
+  messages: Message[],
+  onChunk:  (accumulated: string) => void,
+  signal?:  AbortSignal,
+): Promise<string> {
   const resp = await fetch(`${LLM_BASE}/v1/chat/completions`, {
-    method: 'POST',
+    method:  'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: LLM_MODEL,
+      model:      LLM_MODEL,
       messages,
-      stream: true,
+      stream:     true,
       temperature: 0.7,
-      max_tokens: 2048,
+      max_tokens:  2048,
     }),
     signal,
   });
@@ -26,7 +33,7 @@ export async function chatStream(messages, onChunk, signal) {
     throw new Error(`HTTP ${resp.status}: ${text}`);
   }
 
-  const reader  = resp.body.getReader();
+  const reader  = resp.body!.getReader();
   const decoder = new TextDecoder();
   let full = '';
 
@@ -41,14 +48,16 @@ export async function chatStream(messages, onChunk, signal) {
         const payload = line.slice(6).trim();
         if (payload === '[DONE]') continue;
         try {
-          const delta = JSON.parse(payload).choices[0]?.delta?.content || '';
+          const delta = (JSON.parse(payload) as {
+            choices: Array<{ delta: { content?: string } }>;
+          }).choices[0]?.delta?.content ?? '';
           if (delta) { full += delta; onChunk(full); }
         } catch { /* 忽略非 JSON 行 */ }
       }
     }
   } catch (err) {
-    // AbortError 表示用户主动停止，不视为错误，保留已接收内容
-    if (err.name !== 'AbortError') throw err;
+    // AbortError = 用户主动停止，保留已接收内容，不向上抛
+    if ((err as Error).name !== 'AbortError') throw err;
   } finally {
     reader.cancel();
   }

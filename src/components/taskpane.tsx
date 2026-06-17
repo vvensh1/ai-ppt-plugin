@@ -1,14 +1,14 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { chatStream } from '../js/apiClient';
+import { chatStream, Message } from '../js/apiClient';
 import './taskpane.css';
 
 export default function Taskpane() {
-  const [messages,  setMessages]  = useState([]);
+  const [messages,  setMessages]  = useState<Message[]>([]);
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error,     setError]     = useState('');
-  const bottomRef  = useRef(null);
-  const abortRef   = useRef(null);  // 持有当前请求的 AbortController
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const abortRef  = useRef<AbortController | null>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -21,7 +21,7 @@ export default function Taskpane() {
     setError('');
     setInputText('');
 
-    const history = [...messages, { role: 'user', content: text }];
+    const history: Message[] = [...messages, { role: 'user', content: text }];
     setMessages([...history, { role: 'assistant', content: '' }]);
     setIsLoading(true);
 
@@ -41,9 +41,8 @@ export default function Taskpane() {
         controller.signal,
       );
     } catch (err) {
-      setError(err.message || '请求失败，请检查 AI 服务是否可达');
+      setError((err as Error).message || '请求失败，请检查 AI 服务是否可达');
       setMessages(prev => {
-        // 如果占位消息内容为空则移除，否则保留已接收部分
         const last = prev[prev.length - 1];
         return last?.content ? prev : prev.slice(0, -1);
       });
@@ -53,13 +52,11 @@ export default function Taskpane() {
     }
   };
 
-  const handleStop = () => {
-    abortRef.current?.abort();
-  };
+  const handleStop = () => { abortRef.current?.abort(); };
 
-  const handleKeyDown = (e) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();   // 阻止 textarea 换行
+      e.preventDefault();
       handleSend();
     }
   };
