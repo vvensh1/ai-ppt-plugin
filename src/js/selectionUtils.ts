@@ -20,20 +20,7 @@ export function initSelectionListener(): void {
 
         if (!SHAPE_SELECTION_TYPES.has(t)) return;
 
-        // 先尝试用事件回调里的 sel 对象
-        let shape = tryGetShape(sel);
-
-        // type=3 时 sel.ShapeRange 常抛异常，fallback 到直接读 ActiveWindow
-        if (!shape && t === 3) {
-          try {
-            const liveSel = window.Application.ActiveWindow.Selection;
-            shape = tryGetShape(liveSel);
-            log(`fallback liveType=${liveSel.Type as unknown as number} shape=${shape ? 'ok' : 'null'}`);
-          } catch (e) {
-            log(`fallback err:${e}`);
-          }
-        }
-
+        const shape = tryGetShape(sel);
         if (shape) {
           cachedShape = shape;
           log(`cached ok`);

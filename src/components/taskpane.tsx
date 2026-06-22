@@ -110,7 +110,9 @@ export default function Taskpane() {
           })();
       setLastMsg(successMsg);
     } catch (err) {
-      setLastMsg(`⚠️ 渲染失败：${(err as Error).message}`);
+      console.error('[render]', err);
+      const msg = err instanceof Error ? err.message : String(err);
+      setLastMsg(`⚠️ 渲染失败：${msg || '未知错误'}`);
     }
   };
 

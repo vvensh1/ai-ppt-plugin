@@ -1,14 +1,6 @@
 import { getSelectedShape, getSelectionDebugInfo } from '../selectionUtils';
 import { applyTableStyle, applyChartStyle } from './styleUtils';
 
-function getActiveSlide(): Wpp.Slide {
-  const app = window.Application;
-  if (!app?.ActivePresentation) throw new Error('请先在 WPS 中打开一个演示文稿');
-  let idx = 1;
-  try { idx = app.ActiveWindow.View.Slide.SlideIndex; } catch {}
-  return app.ActivePresentation.Slides.Item(idx);
-}
-
 export function restyleSelection(): void {
   const shape = getSelectedShape();
 
@@ -20,8 +12,7 @@ export function restyleSelection(): void {
   const hasChart = (shape.HasChart as unknown as number) === -1;
 
   if (hasTable) {
-    const slide = getActiveSlide();
-    applyTableStyle(shape, slide);
+    applyTableStyle(shape);
   } else if (hasChart) {
     applyChartStyle(shape);
   } else {
