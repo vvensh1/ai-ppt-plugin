@@ -4,6 +4,7 @@ import { SYSTEM_PROMPT }       from '../js/systemPrompt';
 import { tryParseIntent, looksLikeIntent } from '../js/intentParser';
 import { dispatchIntent }      from '../js/renderers';
 import { INTENT_LABELS, ChartIntent } from '../js/intentTypes';
+import { initSelectionListener } from '../js/selectionUtils';
 import './taskpane.css';
 
 const GENERATING_PLACEHOLDER = '⏳ 正在生成图表数据…';
@@ -15,6 +16,8 @@ export default function Taskpane() {
   const [error,     setError]     = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
   const abortRef  = useRef<AbortController | null>(null);
+
+  useEffect(() => { initSelectionListener(); }, []);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -97,10 +100,15 @@ export default function Taskpane() {
     setLastMsg('⚙️ 正在渲染到幻灯片…');
     try {
       dispatchIntent(intent);
-      const label = intent.intent === 'chart'
-        ? ({ line: '折线图', column: '柱状图', bar: '条形图' } as const)[(intent as ChartIntent).chartType]
-        : INTENT_LABELS[intent.intent];
-      setLastMsg(`✓ ${label} 已插入当前幻灯片`);
+      const successMsg = intent.intent === 'restyle'
+        ? '✓ 样式已应用到所选元素'
+        : (() => {
+            const label = intent.intent === 'chart'
+              ? ({ line: '折线图', column: '柱状图', bar: '条形图' } as const)[(intent as ChartIntent).chartType]
+              : INTENT_LABELS[intent.intent];
+            return `✓ ${label} 已插入当前幻灯片`;
+          })();
+      setLastMsg(successMsg);
     } catch (err) {
       setLastMsg(`⚠️ 渲染失败：${(err as Error).message}`);
     }

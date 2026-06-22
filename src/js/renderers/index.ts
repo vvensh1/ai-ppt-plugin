@@ -1,6 +1,7 @@
 import { IntentPayload, TableIntent, ChartIntent } from '../intentTypes';
 import { renderTable } from './tableRenderer';
 import { renderChart } from './chartRenderer';
+import { restyleSelection } from './restyleRenderer';
 
 /** 获取当前激活的幻灯片 */
 function getActiveSlide(): Wpp.Slide {
@@ -34,6 +35,10 @@ export function dispatchIntent(payload: IntentPayload): void {
       renderChart(p.chartType, p.title, p.data, slide);
       break;
     }
+
+    case 'restyle':
+      restyleSelection();
+      break;
 
     case 'swot':
     case 'timeline':

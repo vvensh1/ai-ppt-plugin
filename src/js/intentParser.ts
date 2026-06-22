@@ -12,7 +12,7 @@ export function tryParseIntent(text: string): IntentPayload | null {
 
   try {
     const parsed = JSON.parse(cleaned) as { intent?: string; data?: unknown };
-    if (typeof parsed.intent !== 'string' || parsed.data == null) return null;
+    if (typeof parsed.intent !== 'string' || !parsed.intent) return null;
     return parsed as IntentPayload;
   } catch {
     return null;

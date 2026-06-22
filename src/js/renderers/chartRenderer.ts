@@ -1,14 +1,6 @@
 import { ChartData, ChartSubtype } from '../intentTypes';
-import { Colors, FontSizes, SlideSize, toWpsRgb } from '../theme';
-
-const SERIES_COLORS = [
-  Colors.accent,
-  Colors.navy,
-  Colors.navyLight,
-  Colors.accentAlt,
-  toWpsRgb('#3399FF'),
-  Colors.navyDark,
-] as const;
+import { Colors, FontSizes, SlideSize } from '../theme';
+import { SERIES_COLORS, applySeriesColor } from './styleUtils';
 
 const CHART_LEFT   = SlideSize.marginH;
 const CHART_TOP    = SlideSize.marginV + 60;
@@ -101,21 +93,3 @@ export function renderChart(
   chart.HasLegend = data.series.length > 1;
 }
 
-// ── 系列染色 ──────────────────────────────────────────────
-// ChartColorFormat.RGB 是 readonly，不能通过 Format.Fill.ForeColor.RGB 写入。
-// 正确路径：折线图用 Series.Border.Color，柱/条形图用 Series.Interior.Color。
-type SeriesBorder   = { Color: number; Weight: number };
-type SeriesInterior = { Color: number };
-
-function applySeriesColor(s: Wpp.Series, subtype: ChartSubtype, rgb: number): void {
-  if (subtype === 'line') {
-    const border = (s as unknown as { Border: SeriesBorder }).Border;
-    if (!border) return;
-    border.Color  = rgb;
-    border.Weight = 2;  // xlThin；ChartBorder.Weight 接受 XlBorderWeight 枚举整数
-  } else {
-    const interior = (s as unknown as { Interior: SeriesInterior }).Interior;
-    if (!interior) return;
-    interior.Color = rgb;
-  }
-}

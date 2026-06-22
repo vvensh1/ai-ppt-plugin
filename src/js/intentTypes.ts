@@ -62,13 +62,20 @@ export interface ChartIntent {
   data:      ChartData;
 }
 
+// ── 调整选中元素样式 ──────────────────────────────────
+export interface RestyleIntent {
+  intent: 'restyle';
+  target: 'selection';
+}
+
 // ── 联合类型 ──────────────────────────────────────────
 export type IntentPayload =
   | TableIntent
   | SwotIntent
   | TimelineIntent
   | ComparisonIntent
-  | ChartIntent;
+  | ChartIntent
+  | RestyleIntent;
 
 export type IntentType = IntentPayload['intent'];
 
@@ -78,4 +85,5 @@ export const INTENT_LABELS: Record<IntentType, string> = {
   timeline:   '时间轴',
   comparison: '前后对比图',
   chart:      '图表',
+  restyle:    '样式调整',
 };

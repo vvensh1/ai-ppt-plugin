@@ -109,7 +109,7 @@ export function renderTable(
     if (groupEnd >= groupStart + 1) {            // 至少有 2 个 shape 才能 group
       const indices: number[] = [];
       for (let i = groupStart; i <= groupEnd; i++) indices.push(i);
-      slide.Shapes.Range(indices as unknown as Wpp.TypedAny<number>).Group();
+      slide.Shapes.Range(indices as unknown as number).Group();
     }
   } catch { /* 分组失败不影响展示 */ }
 }
