@@ -42,6 +42,34 @@ export const SYSTEM_PROMPT = `\
 }
 \`\`\`
 
+### chart（折线图 / 柱状图 / 条形图）
+适用：趋势分析、数量对比、周期数据可视化
+
+chartType 可选值：
+- "line"   — 折线图（适合趋势、时序）
+- "column" — 垂直柱状图（适合分类对比）
+- "bar"    — 水平条形图（适合横向对比、排行榜）
+
+\`\`\`
+{
+  "intent": "chart",
+  "chartType": "line",
+  "title": "2024年各季度营收（万元）",
+  "data": {
+    "categories": ["Q1", "Q2", "Q3", "Q4"],
+    "series": [
+      { "name": "产品A", "values": [120, 150, 180, 200] },
+      { "name": "产品B", "values": [80, 95, 110, 130] }
+    ]
+  }
+}
+\`\`\`
+
+规则：
+- categories 数组长度必须与每条 series 的 values 长度一致
+- values 只能是数字，不能是字符串
+- series 至少 1 条，最多 6 条
+
 ### swot（SWOT 分析）— 即将支持
 ### timeline（时间轴）— 即将支持
 ### comparison（前后对比）— 即将支持

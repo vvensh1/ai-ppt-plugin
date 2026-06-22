@@ -45,12 +45,30 @@ export interface ComparisonIntent {
   data:   { left: ComparisonSide; right: ComparisonSide };
 }
 
+// ── 折线图 / 柱状图 ───────────────────────────────────
+export type ChartSubtype = 'line' | 'bar' | 'column';
+export interface ChartSeries {
+  name:   string;
+  values: number[];
+}
+export interface ChartData {
+  categories: string[];
+  series:     ChartSeries[];
+}
+export interface ChartIntent {
+  intent:    'chart';
+  chartType: ChartSubtype;
+  title?:    string;
+  data:      ChartData;
+}
+
 // ── 联合类型 ──────────────────────────────────────────
 export type IntentPayload =
   | TableIntent
   | SwotIntent
   | TimelineIntent
-  | ComparisonIntent;
+  | ComparisonIntent
+  | ChartIntent;
 
 export type IntentType = IntentPayload['intent'];
 
@@ -59,4 +77,5 @@ export const INTENT_LABELS: Record<IntentType, string> = {
   swot:       'SWOT 分析图',
   timeline:   '时间轴',
   comparison: '前后对比图',
+  chart:      '图表',
 };

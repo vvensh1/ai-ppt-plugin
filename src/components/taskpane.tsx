@@ -3,7 +3,7 @@ import { chatStream, Message } from '../js/apiClient';
 import { SYSTEM_PROMPT }       from '../js/systemPrompt';
 import { tryParseIntent, looksLikeIntent } from '../js/intentParser';
 import { dispatchIntent }      from '../js/renderers';
-import { INTENT_LABELS }       from '../js/intentTypes';
+import { INTENT_LABELS, ChartIntent } from '../js/intentTypes';
 import './taskpane.css';
 
 const GENERATING_PLACEHOLDER = '⏳ 正在生成图表数据…';
@@ -97,9 +97,10 @@ export default function Taskpane() {
     setLastMsg('⚙️ 正在渲染到幻灯片…');
     try {
       dispatchIntent(intent);
-      setLastMsg(
-        `✓ ${INTENT_LABELS[intent.intent]} 已插入当前幻灯片`,
-      );
+      const label = intent.intent === 'chart'
+        ? ({ line: '折线图', column: '柱状图', bar: '条形图' } as const)[(intent as ChartIntent).chartType]
+        : INTENT_LABELS[intent.intent];
+      setLastMsg(`✓ ${label} 已插入当前幻灯片`);
     } catch (err) {
       setLastMsg(`⚠️ 渲染失败：${(err as Error).message}`);
     }
