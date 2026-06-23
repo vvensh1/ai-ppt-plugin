@@ -1,6 +1,7 @@
-import { IntentPayload, TableIntent, ChartIntent } from '../intentTypes';
-import { renderTable } from './tableRenderer';
-import { renderChart } from './chartRenderer';
+import { IntentPayload, TableIntent, ChartIntent, TimelineIntent } from '../intentTypes';
+import { renderTable }    from './tableRenderer';
+import { renderChart }    from './chartRenderer';
+import { renderTimeline } from './timelineRenderer';
 import { restyleSelection } from './restyleRenderer';
 
 /** 获取当前激活的幻灯片 */
@@ -36,12 +37,17 @@ export function dispatchIntent(payload: IntentPayload): void {
       break;
     }
 
+    case 'timeline': {
+      const p = payload as TimelineIntent;
+      renderTimeline(p.data.events, slide, p.layout ?? 'horizontal', p.title);
+      break;
+    }
+
     case 'restyle':
       restyleSelection();
       break;
 
     case 'swot':
-    case 'timeline':
     case 'comparison':
       throw new Error(
         `"${payload.intent}" 类型图表即将支持，敬请期待 🚧`,

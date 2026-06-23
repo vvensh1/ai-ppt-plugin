@@ -129,6 +129,22 @@ export function applyTableStyle(shape: Wpp.Shape): void {
   }
 }
 
+// ── groupNewShapes ────────────────────────────────────
+
+/** 将本次渲染新增的所有 shape 打组（beforeCount 是渲染前的 Shapes.Count）。
+ *  少于 2 个 shape 时跳过（单个 shape 不能成组）。
+ */
+export function groupNewShapes(slide: Wpp.Slide, beforeCount: number): void {
+  try {
+    const after = slide.Shapes.Count;
+    if (after - beforeCount < 2) return;
+    const indices: number[] = [];
+    for (let i = beforeCount + 1; i <= after; i++) indices.push(i);
+    type SR = { Group(): void };
+    (slide.Shapes.Range(indices as unknown as number) as unknown as SR).Group();
+  } catch {}
+}
+
 // ── applyChartStyle ───────────────────────────────────────
 
 export function applyChartStyle(shape: Wpp.Shape): void {

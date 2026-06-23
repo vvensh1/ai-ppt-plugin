@@ -29,9 +29,10 @@ export interface TimelineEvent {
   description?: string;
 }
 export interface TimelineIntent {
-  intent: 'timeline';
-  title?: string;
-  data:   { events: TimelineEvent[] };
+  intent:  'timeline';
+  title?:  string;
+  layout?: 'horizontal' | 'vertical';
+  data:    { events: TimelineEvent[] };
 }
 
 // ── 前后对比 ──────────────────────────────────────────

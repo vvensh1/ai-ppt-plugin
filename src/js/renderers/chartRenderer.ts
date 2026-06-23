@@ -1,11 +1,11 @@
 import { ChartData, ChartSubtype } from '../intentTypes';
 import { Colors, FontSizes, SlideSize } from '../theme';
-import { SERIES_COLORS, applySeriesColor } from './styleUtils';
+import { SERIES_COLORS, applySeriesColor, groupNewShapes } from './styleUtils';
 
 const CHART_LEFT   = SlideSize.marginH;
-const CHART_TOP    = SlideSize.marginV + 60;
+const CHART_TOP    = SlideSize.marginV;
 const CHART_WIDTH  = SlideSize.width  - SlideSize.marginH * 2;
-const CHART_HEIGHT = SlideSize.height - SlideSize.marginV * 2 - 60;
+const CHART_HEIGHT = SlideSize.height - SlideSize.marginV * 2;
 
 function toXlChartType(subtype: ChartSubtype): number {
   switch (subtype) {
@@ -44,21 +44,7 @@ export function renderChart(
   const chart = shape.Chart;
   chart.ChartType = xlType as Kso.XlChartType;
 
-  // 标题
-  try {
-    if (title) {
-      chart.HasTitle = true;
-      chart.ChartTitle.Text = title;
-      const font = chart.ChartTitle.Font;
-      font.Size  = FontSizes.heading2 as unknown as typeof font.Size;
-      font.Bold  = true  as unknown as typeof font.Bold;
-      font.Color = Colors.navy as unknown as typeof font.Color;
-    } else {
-      chart.HasTitle = false;
-    }
-  } catch {
-    // 标题样式失败不影响图表主体
-  }
+  try { chart.HasTitle = false; } catch {}
 
   type SC = { Count: number; Item(n: number): Wpp.Series; NewSeries(): Wpp.Series };
   const sc = chart.SeriesCollection() as unknown as SC;
@@ -91,5 +77,7 @@ export function renderChart(
   }
 
   chart.HasLegend = data.series.length > 1;
+
+  groupNewShapes(slide, shapeBefore);
 }
 

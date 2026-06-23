@@ -87,8 +87,35 @@ chartType 可选值：
 - 仅当用户明确提到"样式""格式""模板"且针对当前选中元素时使用
 - 若用户说"整个 PPT"或"所有幻灯片"，则不使用此 intent（那是全局操作）
 
+### timeline（时间轴）
+适用：里程碑、历史事件、项目进度等按时间排列的内容
+
+layout 可选值：
+- "horizontal" — 横向时间轴，节点左右展开，奇偶上下交错（默认，适合 4–6 个节点）
+- "vertical"   — 垂直时间轴，事件从上到下排列（适合文字较多、节点 3–8 个）
+
+\`\`\`
+{
+  "intent": "timeline",
+  "title": "项目里程碑",
+  "layout": "horizontal",
+  "data": {
+    "events": [
+      { "time": "2023.Q1", "label": "立项启动", "description": "完成可行性研究" },
+      { "time": "2023.Q2", "label": "原型开发", "description": "核心功能上线" },
+      { "time": "2023.Q3", "label": "测试上线", "description": "灰度发布" },
+      { "time": "2023.Q4", "label": "全面推广", "description": "用户规模破万" }
+    ]
+  }
+}
+\`\`\`
+
+规则：
+- events 至少 2 个，最多 6 个（横向）或 8 个（垂直）
+- description 可选，省略时只显示时间和标题
+- 每个字段不超过 15 字
+
 ### swot（SWOT 分析）— 即将支持
-### timeline（时间轴）— 即将支持
 ### comparison（前后对比）— 即将支持
 
 ## 重要规则

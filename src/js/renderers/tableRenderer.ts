@@ -1,6 +1,6 @@
 import { TableData } from '../intentTypes';
 import { SlideSize } from '../theme';
-import { styleCellHeader, styleCellData } from './styleUtils';
+import { styleCellHeader, styleCellData, groupNewShapes } from './styleUtils';
 
 const HEADER_H = 42;
 const ROW_H    = 36;
@@ -16,7 +16,7 @@ export function renderTable(
 
   const tableW    = SlideSize.width  - SlideSize.marginH * 2;
   const tableLeft = SlideSize.marginH;
-  const tableTop  = SlideSize.marginV + 56;
+  const tableTop  = SlideSize.marginV;
   const tableH    = HEADER_H + rows.length * ROW_H;
 
   const shapeBefore = slide.Shapes.Count;
@@ -63,4 +63,6 @@ export function renderTable(
       styleCellData(cell, ri % 2 === 0);
     });
   });
+
+  groupNewShapes(slide, shapeBefore);
 }
