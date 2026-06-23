@@ -1,7 +1,9 @@
 import { ChartSubtype } from '../intentTypes';
-import { Colors, FontSizes, toWpsRgb } from '../theme';
+import { Colors, FontSizes, SlideSize, toWpsRgb } from '../theme';
 
 // ── 底层工具 ──────────────────────────────────────────────
+
+const msoRectType = 1 as unknown as Kso.MsoAutoShapeType;
 
 function msoBool<T>(v: boolean): T {
   return (v ? -1 : 0) as unknown as T;
@@ -10,6 +12,10 @@ function msoBool<T>(v: boolean): T {
 function setRgb(cf: Wpp.ColorFormat, rgb: number): void {
   cf.ObjectThemeColor = 0 as Kso.MsoThemeColorIndex;
   cf.RGB = rgb;
+}
+
+function hideLine(s: Wpp.Shape): void {
+  try { s.Line.Visible = 0 as unknown as Kso.MsoTriState; } catch {}
 }
 
 // ── 图表系列配色（供 chartRenderer 和 applyChartStyle 共用） ──
@@ -127,6 +133,50 @@ export function applyTableStyle(shape: Wpp.Shape): void {
       else         styleCellData(cell, (r - 2) % 2 === 0);
     }
   }
+}
+
+// ── 幻灯片标题栏 ─────────────────────────────────────────
+
+const TITLE_H        = 56;   // 标题栏高度 pt
+const TITLE_ACCENT_W = 4.5;  // 左侧红色装饰条宽度 pt
+const TITLE_BAR_NAME = 'slide_title_bar';
+
+/**
+ * 在幻灯片顶部添加深蓝标题栏（幂等：已存在则跳过）。
+ * slideW 传入实际幻灯片宽度（16:9 时为 960pt）。
+ */
+export function addSlideTitle(slide: Wpp.Slide, text: string, slideW: number): void {
+  // 幂等检查：已有标题栏则跳过
+  const shapes = slide.Shapes;
+  for (let i = 1; i <= shapes.Count; i++) {
+    try { if (shapes.Item(i).Name === TITLE_BAR_NAME) return; } catch {}
+  }
+
+  // 1. 深蓝背景矩形
+  const bar = shapes.AddShape(msoRectType, 0, 0, slideW, TITLE_H);
+  bar.Name = TITLE_BAR_NAME;
+  try { bar.Fill.Solid(); setRgb(bar.Fill.ForeColor, Colors.navy); } catch {}
+  hideLine(bar);
+
+  // 2. 左侧红色装饰条（垂直居中留 10pt 上下内边距）
+  const accent = shapes.AddShape(
+    msoRectType, SlideSize.marginH, 10, TITLE_ACCENT_W, TITLE_H - 20,
+  );
+  try { accent.Fill.Solid(); setRgb(accent.Fill.ForeColor, Colors.accent); } catch {}
+  hideLine(accent);
+
+  // 3. 白色标题文字
+  const textX = SlideSize.marginH + TITLE_ACCENT_W + 10;
+  const tb = shapes.AddShape(msoRectType, textX, 0, slideW - textX - SlideSize.marginH, TITLE_H);
+  try { tb.Fill.Visible = 0 as unknown as Kso.MsoTriState; } catch {}
+  hideLine(tb);
+  const tr = tb.TextFrame.TextRange;
+  tr.Text = text;
+  tr.Font.Size = FontSizes.slideTitle;
+  tr.Font.Bold = msoBool<typeof tr.Font.Bold>(true);
+  setRgb(tr.Font.Color, Colors.textInvert);
+  tr.ParagraphFormat.Alignment = 1; // ppAlignLeft
+  try { tb.TextFrame.VerticalAnchor = 3; } catch {} // msoAnchorMiddle
 }
 
 // ── groupNewShapes ────────────────────────────────────

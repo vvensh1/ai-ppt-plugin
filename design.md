@@ -143,6 +143,73 @@
 
 ---
 
+## 模块标题规范（Header & Navigation）
+
+> 对应页面左上角的「1.1 副标题一」风格，用于内容页的分区标题。
+
+### 结构
+
+```
+[斜切装饰块] [标题文字]
+```
+
+- **斜切装饰块**：蓝红拼接的小矩形装饰，位于标题文字左侧
+  - 左半：`#001D58`（navy），右半：`#C00000`（accent）
+  - 高度与文字行高一致，宽度约 8–10 pt
+  - 实现：两个紧贴矩形（`AddShape`），无描边，无需做真实斜切
+- **标题文字**：`20–24 pt`，加粗，颜色 `#001D58`（navy）
+- **对齐**：顶格左对齐，左边距与下方内容卡片保持同一垂直基准线
+
+### 代码层面
+
+```typescript
+function addModuleTitle(slide, text, left, top, contentLeft) {
+  const DECO_W = 8;   // 装饰块总宽
+  const FONT_SIZE = 22;
+  const H = FONT_SIZE + 4;  // 行高
+
+  // 左半蓝块
+  addRect(slide, left, top, DECO_W / 2, H, Colors.navy);
+  // 右半红块
+  addRect(slide, left + DECO_W / 2, top, DECO_W / 2, H, Colors.accent);
+  // 标题文字（与卡片内容左对齐）
+  addTb(slide, text, contentLeft, top, ..., FONT_SIZE, true, Colors.navy, 1);
+}
+```
+
+---
+
+## 卡片网格规范（Borders & Grid Layout）
+
+> 无边框色块化"拼贴矩阵"风格（Grid / Modular Layout）。
+
+### 边框规则
+
+- 所有容器一律 `Line.Visible = false`，靠色彩本身的边缘做视觉切割，不加描边
+
+### 卡片填充规则
+
+| 卡片类型 | 填充 |
+|----------|------|
+| 图片容器 | 无边框矩形，裁剪为 4:3 或 1:1 |
+| 文字容器（奇数） | `#C00000`（accent）深红 + 白字 |
+| 文字容器（偶数） | `#001D58`（navy）深蓝 + 白字 |
+| 浅色文字容器 | `#F6F8F8`（cardBg）+ 黑字（次要信息） |
+
+### 间距控制（Gutter）
+
+- 相邻色块之间固定间距 **12 pt**（取 10–15 pt 中间值）
+- 由渲染器通过坐标公式自动计算，不手动拖拽
+
+```
+cellW = (totalW - (cols - 1) * GUTTER) / cols
+cellH = (totalH - (rows - 1) * GUTTER) / rows
+left_i = contentLeft + i * (cellW + GUTTER)
+top_j  = contentTop  + j * (cellH + GUTTER)
+```
+
+---
+
 ## 代码对应（theme.ts）
 
 设计规范已以 `as const` 常量形式写入 `src/js/theme.ts`：

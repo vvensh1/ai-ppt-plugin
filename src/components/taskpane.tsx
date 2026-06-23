@@ -99,15 +99,14 @@ export default function Taskpane() {
     // 有合法 intent → 渲染到 WPS 画布
     setLastMsg('⚙️ 正在渲染到幻灯片…');
     try {
-      dispatchIntent(intent);
-      const successMsg = intent.intent === 'restyle'
-        ? '✓ 样式已应用到所选元素'
-        : (() => {
-            const label = intent.intent === 'chart'
-              ? ({ line: '折线图', column: '柱状图', bar: '条形图' } as const)[(intent as ChartIntent).chartType]
-              : INTENT_LABELS[intent.intent];
-            return `✓ ${label} 已插入当前幻灯片`;
-          })();
+      const customMsg = dispatchIntent(intent);
+      const successMsg = customMsg ?? (() => {
+        if (intent.intent === 'restyle') return '✓ 样式已应用到所选元素';
+        const label = intent.intent === 'chart'
+          ? ({ line: '折线图', column: '柱状图', bar: '条形图' } as const)[(intent as ChartIntent).chartType]
+          : INTENT_LABELS[intent.intent];
+        return `✓ ${label} 已插入当前幻灯片`;
+      })();
       setLastMsg(successMsg);
     } catch (err) {
       console.error('[render]', err);

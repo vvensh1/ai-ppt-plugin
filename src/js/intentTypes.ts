@@ -69,6 +69,11 @@ export interface RestyleIntent {
   target: 'selection';
 }
 
+// ── 全局套用模板样式 ──────────────────────────────────
+export interface ReformatAllIntent {
+  intent: 'reformat_all';
+}
+
 // ── 联合类型 ──────────────────────────────────────────
 export type IntentPayload =
   | TableIntent
@@ -76,15 +81,17 @@ export type IntentPayload =
   | TimelineIntent
   | ComparisonIntent
   | ChartIntent
-  | RestyleIntent;
+  | RestyleIntent
+  | ReformatAllIntent;
 
 export type IntentType = IntentPayload['intent'];
 
 export const INTENT_LABELS: Record<IntentType, string> = {
-  table:      '数据表格',
-  swot:       'SWOT 分析图',
-  timeline:   '时间轴',
-  comparison: '前后对比图',
-  chart:      '图表',
-  restyle:    '样式调整',
+  table:        '数据表格',
+  swot:         'SWOT 分析图',
+  timeline:     '时间轴',
+  comparison:   '前后对比图',
+  chart:        '图表',
+  restyle:      '样式调整',
+  reformat_all: '全局模板样式',
 };

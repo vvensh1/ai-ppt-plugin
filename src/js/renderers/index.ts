@@ -1,8 +1,9 @@
 import { IntentPayload, TableIntent, ChartIntent, TimelineIntent } from '../intentTypes';
-import { renderTable }    from './tableRenderer';
-import { renderChart }    from './chartRenderer';
-import { renderTimeline } from './timelineRenderer';
+import { renderTable }      from './tableRenderer';
+import { renderChart }      from './chartRenderer';
+import { renderTimeline }   from './timelineRenderer';
 import { restyleSelection } from './restyleRenderer';
+import { reformatAll }      from './reformatAllRenderer';
 
 /** 获取当前激活的幻灯片 */
 function getActiveSlide(): Wpp.Slide {
@@ -20,8 +21,20 @@ function getActiveSlide(): Wpp.Slide {
   return app.ActivePresentation.Slides.Item(idx);
 }
 
-/** 根据 intent 类型调度到对应渲染器 */
-export function dispatchIntent(payload: IntentPayload): void {
+/** 根据 intent 类型调度到对应渲染器，返回自定义成功消息（可选） */
+export function dispatchIntent(payload: IntentPayload): string | void {
+  switch (payload.intent) {
+    case 'reformat_all':
+      return reformatAll();
+
+    case 'restyle':
+      restyleSelection();
+      return;
+
+    default:
+      break;
+  }
+
   const slide = getActiveSlide();
 
   switch (payload.intent) {
@@ -42,10 +55,6 @@ export function dispatchIntent(payload: IntentPayload): void {
       renderTimeline(p.data.events, slide, p.layout ?? 'horizontal', p.title);
       break;
     }
-
-    case 'restyle':
-      restyleSelection();
-      break;
 
     case 'swot':
     case 'comparison':
