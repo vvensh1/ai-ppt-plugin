@@ -54,19 +54,18 @@ function hideLine(s: Wpp.Shape): void {
 function addGradientAxis(
   slide: Wpp.Slide,
   left: number, top: number, width: number, height: number,
-  gradientStyle: number,
+  gradientStyle: number // 传入 1 (代表 msoGradientHorizontal，水平渐变)
 ): void {
   const s = slide.Shapes.AddShape(msoRect, left, top, width, height);
   hideLine(s);
+  
   try {
-    const fill = s.Fill as unknown as FillEx;
-    fill.OneColorGradient(gradientStyle, 1, 0); // 初始化渐变结构
-    const stops = fill.GradientStops;
-    stops.Item(1).Color.RGB = Colors.navy;    // 起点：深海军蓝
-    stops.Item(2).Color.RGB = Colors.accent;  // 终点：深红
-    stops.Insert(GRADIENT_MID, 0.5);          // 中点：深洋红，使过渡更自然
+    // 按 VBA 文档顺序：先设颜色，再调 TwoColorGradient
+    s.Fill.ForeColor.RGB = Colors.navy;
+    s.Fill.BackColor.RGB = Colors.accent;
+    s.Fill.TwoColorGradient(gradientStyle as unknown as Kso.MsoGradientStyle, 1);
   } catch {
-    try { s.Fill.Solid(); setRgb(s.Fill.ForeColor, Colors.navy); } catch {}
+    try { s.Fill.Solid(); s.Fill.ForeColor.RGB = Colors.navy; } catch {}
   }
 }
 
@@ -204,8 +203,8 @@ function renderVerticalTimeline(events: TimelineEvent[], slide: Wpp.Slide): void
   const n = events.length;
   if (n === 0) return;
 
-  // 渐变轴线（留底部 ARROW_SZ pt 给箭头三角形）
-  addGradientAxis(slide, V_AXIS_X, CT, 3, CH - ARROW_SZ, 2);
+  // 渐变轴线（left 退 1.5pt，使轴线中心 X = V_AXIS_X，与节点/箭头对齐）
+  addGradientAxis(slide, V_AXIS_X - 1.5, CT, 3, CH - ARROW_SZ, 2);
 
   // 末端向下三角形箭头，尖端在 (V_AXIS_X, CB)
   addArrow(slide, 180, V_AXIS_X, CB);

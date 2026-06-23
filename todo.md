@@ -19,7 +19,7 @@
 ### 待实现
 
 #### 1-A  补全缺失的渲染器
-- [x] `timelineRenderer.ts` —— 横向（节点上下交错）+ 垂直，渐变轴线（深蓝→红），同心圆节点
+- [x] `timelineRenderer.ts` —— 横向（节点上下交错）+ 垂直，同心圆节点（渐变轴线暂降级为纯色，见 BUGS.md #001）
 - [ ] `swotRenderer.ts` —— 2×2 四象限布局，用 `AddShape(矩形)` 拼色块
 - [ ] `comparisonRenderer.ts` —— 左右两列对比，带彩色竖条装饰
 
