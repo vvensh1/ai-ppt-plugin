@@ -186,6 +186,10 @@ const MODULE_H        = 60;
 const MODULE_GAP      = 12;
 export const MODULE_TITLE_NAME = 'module_title';
 
+function hasChinese(text: string): boolean {
+  return /[一-鿿]/.test(text);
+}
+
 function getTitlebgUrl(): string {
   const base = window.location.origin +
     window.location.pathname.replace(/\/[^/]*$/, '/');
@@ -225,14 +229,15 @@ export function addModuleTitle(
     const ntr = numBox.TextFrame.TextRange;
     ntr.Text                      = number;
     ntr.Font.Name                 = '微软雅黑';
-    ntr.Font.Size                 = 40;
+    ntr.Font.Size                 = 32;
     ntr.Font.Bold                 = msoBool<typeof ntr.Font.Bold>(true);
     setRgb(ntr.Font.Color, Colors.textInvert);
     ntr.ParagraphFormat.Alignment = 2; // ppAlignCenter
     try { numBox.TextFrame.VerticalAnchor = 3; } catch {} // msoAnchorMiddle
   }
 
-  // 标题文字：深蓝 40pt 微软雅黑加粗，底图右侧
+  // 标题文字：深蓝微软雅黑加粗，中文 40pt，英文 21pt，底图右侧
+  const titleFontSize = hasChinese(text) ? 40 : 32;
   const textLeft  = left + MODULE_IMG_W + MODULE_GAP;
   const textWidth = Math.max(10, availWidth - MODULE_IMG_W - MODULE_GAP);
   const titleBox  = shapes.AddShape(msoRectType, textLeft, top, textWidth, MODULE_H);
@@ -241,7 +246,7 @@ export function addModuleTitle(
   const ttr = titleBox.TextFrame.TextRange;
   ttr.Text                      = text;
   ttr.Font.Name                 = '微软雅黑';
-  ttr.Font.Size                 = 40;
+  ttr.Font.Size                 = titleFontSize;
   ttr.Font.Bold                 = msoBool<typeof ttr.Font.Bold>(true);
   setRgb(ttr.Font.Color, Colors.navy);
   ttr.ParagraphFormat.Alignment = 1; // ppAlignLeft

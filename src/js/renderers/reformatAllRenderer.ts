@@ -162,14 +162,13 @@ function applyTitle(slide: Wpp.Slide, slideW: number, slideH: number): void {
 
   try { match.shape.Visible = 0 as unknown as Kso.MsoTriState; } catch {}
 
-  // 模块标题置于内容区左上，BORDER(20) + 内边距(10)
-  const INNER = 10;
+  // 模块标题置于内容区左上；left 内边距 10pt，top 内边距 25pt 避免与色带重叠
   addModuleTitle(
     slide,
     match.text,
-    BORDER + INNER,
-    BORDER + INNER,
-    slideW - 2 * (BORDER + INNER),
+    BORDER + 10,
+    BORDER + 25,
+    slideW - 2 * (BORDER + 10),
     // number 留空：reformatAll 场景无节号信息
   );
 }
