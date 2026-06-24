@@ -1,8 +1,24 @@
 import { Colors, SlideSize } from '../theme';
-import { addSlideTitle } from './styleUtils';
+import { addModuleTitle, MODULE_TITLE_NAME } from './styleUtils';
+
+const msoRectType = 1 as unknown as Kso.MsoAutoShapeType;
 
 // ppPlaceholderTitle=1, ppPlaceholderCenterTitle=3
 const TITLE_TYPES = new Set([1, 3]);
+
+const FRAME_ALT_TEXT = 'rf_frame';
+const BORDER = 20; // 四边色带统一宽度（pt）
+
+function setRgb(cf: Wpp.ColorFormat, rgb: number): void {
+  cf.ObjectThemeColor = 0 as Kso.MsoThemeColorIndex;
+  cf.RGB = rgb;
+}
+
+function hideLine(s: Wpp.Shape): void {
+  try { s.Line.Visible = 0 as unknown as Kso.MsoTriState; } catch {}
+}
+
+// ── ① 背景底色 ────────────────────────────────────────────
 
 function applyBackground(slide: Wpp.Slide): void {
   slide.FollowMasterBackground = 0 as unknown as Kso.MsoTriState;
@@ -11,9 +27,84 @@ function applyBackground(slide: Wpp.Slide): void {
   bg.Fill.ForeColor.RGB = Colors.pageBg;
 }
 
+// ── ② 装饰边框 ────────────────────────────────────────────
+
+function frameExists(slide: Wpp.Slide): boolean {
+  const shapes = slide.Shapes;
+  for (let i = 1; i <= shapes.Count; i++) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      if ((shapes.Item(i) as any).AlternativeText === FRAME_ALT_TEXT) return true;
+    } catch {}
+  }
+  return false;
+}
+
+function addSolidRect(
+  slide: Wpp.Slide, left: number, top: number, w: number, h: number, rgb: number,
+): Wpp.Shape {
+  const s = slide.Shapes.AddShape(msoRectType, left, top, w, h);
+  try { s.Fill.Solid(); setRgb(s.Fill.ForeColor, rgb); } catch {}
+  hideLine(s);
+  return s;
+}
+
+function applyFrame(slide: Wpp.Slide, W: number, H: number): void {
+  if (frameExists(slide)) return;
+
+  const midX = W / 2;
+  const beforeCount = slide.Shapes.Count;
+
+  // 左半 navy 矩形（全高）
+  addSolidRect(slide, 0, 0, midX, H, Colors.navy);
+  // 右半 red 矩形（全高）
+  addSolidRect(slide, midX, 0, W - midX, H, Colors.accent);
+
+  // 内容区矩形（浅灰，四边留 BORDER）
+  const contentRect = addSolidRect(
+    slide, BORDER, BORDER, W - 2 * BORDER, H - 2 * BORDER, Colors.pageBg,
+  );
+
+  // 对称外阴影（产生「悬浮面板」立体感）
+  try {
+    type ShadowObj = {
+      Visible: number;
+      OffsetX: number; OffsetY: number;
+      Blur: number;
+      ForeColor: { RGB: number };
+      Transparency: number;
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const shadow = (contentRect as any).Shadow as ShadowObj;
+    shadow.Visible      = -1;   // msoTrue
+    shadow.OffsetX      = 0;    // 对称扩散，无方向偏移
+    shadow.OffsetY      = 0;
+    shadow.Blur         = 12;
+    shadow.ForeColor.RGB = 0;   // 黑色
+    shadow.Transparency = 0.55; // ~45% 不透明
+  } catch {}
+
+  // 打组，写 AlternativeText 用于幂等检查，整体 SendToBack
+  try {
+    const after = slide.Shapes.Count;
+    const indices: number[] = [];
+    for (let i = beforeCount + 1; i <= after; i++) indices.push(i);
+
+    type SR = { Group(): Wpp.Shape };
+    const group = (
+      slide.Shapes.Range(indices as unknown as number) as unknown as SR
+    ).Group();
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (group as any).AlternativeText = FRAME_ALT_TEXT;
+    group.ZOrder(1); // msoSendToBack = 1
+  } catch {}
+}
+
+// ── ③ 标题样式 ────────────────────────────────────────────
+
 interface TitleMatch { shape: Wpp.Shape; text: string; }
 
-/** 阶段①：从 PPT 内置 Placeholder 找标题（type=1 Title / type=3 CenterTitle） */
 function findTitleInPlaceholders(slide: Wpp.Slide): TitleMatch | null {
   try {
     const phs = slide.Shapes.Placeholders;
@@ -40,7 +131,6 @@ function findTitleInShapes(slide: Wpp.Slide, slideH: number): TitleMatch | null 
   for (let i = 1; i <= shapes.Count; i++) {
     try {
       const s = shapes.Item(i);
-      // 只看上四分之一区域内的形状
       if ((s.Top as number) > threshold) continue;
       const text = s.TextFrame?.TextRange?.Text?.trim();
       if (!text) continue;
@@ -51,16 +141,57 @@ function findTitleInShapes(slide: Wpp.Slide, slideH: number): TitleMatch | null 
   return best;
 }
 
+function moduleTitleExists(slide: Wpp.Slide): boolean {
+  const shapes = slide.Shapes;
+  for (let i = 1; i <= shapes.Count; i++) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      if ((shapes.Item(i) as any).Name === MODULE_TITLE_NAME) return true;
+    } catch {}
+  }
+  return false;
+}
+
 function applyTitle(slide: Wpp.Slide, slideW: number, slideH: number): void {
+  if (moduleTitleExists(slide)) return;
+
   const match =
     findTitleInPlaceholders(slide) ??
     findTitleInShapes(slide, slideH);
   if (!match) return;
 
-  // 隐藏原始标题形状（不删，保留文字备查）
   try { match.shape.Visible = 0 as unknown as Kso.MsoTriState; } catch {}
-  addSlideTitle(slide, match.text, slideW);
+
+  // 模块标题置于内容区左上，BORDER(20) + 内边距(10)
+  const INNER = 10;
+  addModuleTitle(
+    slide,
+    match.text,
+    BORDER + INNER,
+    BORDER + INNER,
+    slideW - 2 * (BORDER + INNER),
+    // number 留空：reformatAll 场景无节号信息
+  );
 }
+
+// ── ④ 正文字体统一 ────────────────────────────────────────
+
+function applyFonts(slide: Wpp.Slide): void {
+  const shapes = slide.Shapes;
+  for (let i = 1; i <= shapes.Count; i++) {
+    try {
+      const s = shapes.Item(i);
+      // 跳过边框 Group（无文字，但防御性跳过）
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      if ((s as any).AlternativeText === FRAME_ALT_TEXT) continue;
+      const tr = s.TextFrame?.TextRange;
+      if (!tr) continue;
+      tr.Font.Name = '微软雅黑';
+    } catch {}
+  }
+}
+
+// ── 主入口 ────────────────────────────────────────────────
 
 export function reformatAll(): string {
   const app = window.Application;
@@ -74,15 +205,21 @@ export function reformatAll(): string {
 
   const total = pres.Slides.Count;
   let done = 0;
+  const failed: number[] = [];
 
   for (let i = 1; i <= total; i++) {
     try {
       const slide = pres.Slides.Item(i);
       applyBackground(slide);
+      applyFrame(slide, slideW, slideH);
       applyTitle(slide, slideW, slideH);
+      applyFonts(slide);
       done++;
-    } catch {}
+    } catch {
+      failed.push(i);
+    }
   }
 
-  return `✓ 已对 ${done} / ${total} 张幻灯片套用背景与标题样式`;
+  const suffix = failed.length ? `（第 ${failed.join('、')} 页处理失败）` : '';
+  return `✓ 已对 ${done} / ${total} 张幻灯片套用模板样式${suffix}`;
 }

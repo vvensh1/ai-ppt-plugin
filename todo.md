@@ -25,8 +25,11 @@
 - [ ] `gridRenderer.ts` —— 无边框卡片网格（Grid / Modular Layout），见 design.md「卡片网格规范」
 
 #### 1-A+  共用 UI 组件
-- [ ] `addModuleTitle(slide, text, left, top)` —— 蓝红斜切装饰块 + 22pt 加粗深蓝标题，见 design.md「模块标题规范」
-  - 供 swot / comparison / grid 等渲染器复用，替代全幅标题栏用于内容区分区
+- [x] `addModuleTitle(slide, text, left, top, availWidth, number?)` —— 见 design.md「模块标题规范」
+  - 底图：`public/titlebg.png`（`AddPicture`，URL 由 `window.location` 推算，固定 150×60 pt）
+  - 节号：微软雅黑 40pt 白色加粗，叠放在底图上居中；`number` 为空时留空，底图仍显示
+  - 标题文字：微软雅黑 40pt 深蓝加粗，底图右侧 12pt 处另起文字框
+  - 供 swot / comparison / grid 等渲染器复用
 
 #### 1-B  为每个生成内容加标题栏 ✅
 - [x] `addSlideTitle(slide, text)` —— 深蓝矩形（56pt）+ 白字 48pt + 左侧红色 4.5pt 竖条
@@ -89,44 +92,55 @@
 ### 待实现
 
 #### 3-A  新增 intent 类型
-- [ ] `intentTypes.ts` 添加 `ReformatAllIntent { intent: 'reformat_all' }`
+- [x] `intentTypes.ts` 添加 `ReformatAllIntent { intent: 'reformat_all' }`
 - [ ] `systemPrompt.ts` 补充触发词（「将整个 PPT 调整成模板样式」「全部统一格式」）
 
 #### 3-B  `reformatAllRenderer.ts` — 设计方案
 
-参考图：bg.png（海军蓝 + 红色分栏边框，浅灰内容区）
+参考图：bg.png（海军蓝 + 红色分栏边框，浅灰内容区，内容区带立体阴影）
 
 每张幻灯片依次执行以下四步：
 
 **① 背景底色**
 ```
 slide.Background.Fill.Solid()
-slide.Background.Fill.ForeColor.RGB = Colors.pageBg  // #F0F0F0
+slide.Background.Fill.ForeColor.RGB = Colors.pageBg  // #F0F0F0，浅灰底
 ```
 
-**② 装饰边框（6 个矩形，全部 SendToBack）**
+**② 装饰边框（3 个矩形，SendToBack）**
 
 读取实际尺寸（用户是 16:9，不能硬编码）：
 ```
 W = app.ActivePresentation.PageSetup.SlideWidth   // 运行时读，如 960pt
 H = app.ActivePresentation.PageSetup.SlideHeight  // 540pt
-midX  = W / 2
-BAND  = 22   // 上下色带高度（pt）
-BAR   = 12   // 左右竖条宽度（pt）
+midX   = W / 2
+BORDER = 20   // 四边色带统一宽度（pt），上下左右保持一致
 ```
 
-| 形状 | 颜色 | left | top | width | height |
+原理：左半 navy 矩形 + 右半 red 矩形铺满全幅，再将浅灰内容矩形叠于其上，形成四边等宽色带；内容矩形与背景同色，阴影是唯一的视觉分隔。
+
+| 形状 | 说明 | left | top | width | height |
 |------|------|------|-----|-------|--------|
-| 顶左 | navy | 0 | 0 | midX | BAND |
-| 顶右 | red | midX | 0 | W-midX | BAND |
-| 底左 | navy | 0 | H-BAND | midX | BAND |
-| 底右 | red | midX | H-BAND | W-midX | BAND |
-| 左条 | navy | 0 | BAND | BAR | H-2*BAND |
-| 右条 | red | W-BAR | BAND | BAR | H-2*BAND |
+| 左半 navy | 左侧深蓝底 | 0 | 0 | midX | H |
+| 右半 red | 右侧红色底 | midX | 0 | W−midX | H |
+| 内容区矩形 | 浅灰面板，四边留 BORDER | BORDER | BORDER | W−2×BORDER | H−2×BORDER |
 
 全部 `hideLine` + `Fill.Solid()` + 颜色 + `ZOrder(ppSendToBack=1)`
 
-幂等处理：在 Group 的 `AlternativeText` 写 `"rf_frame"`，跑前先检查是否已存在，避免重复叠加。
+**内容区矩形阴影（立体效果）**：
+
+内容区矩形与幻灯片背景同为浅灰（`#F0F0F0`），但作为独立形状可附加阴影。阴影四周对称扩散，在浅灰面板与彩色色带之间形成自然过渡，产生「悬浮面板」立体感。
+```
+rect.Fill.ForeColor.RGB = Colors.pageBg  // #F0F0F0，与背景同色
+rect.Shadow.Visible = msoTrue
+rect.Shadow.OffsetX = 0           // 对称扩散，无方向偏移
+rect.Shadow.OffsetY = 0
+rect.Shadow.Blur = 12             // 扩散半径 ~12 pt
+rect.Shadow.ForeColor.RGB = 0x000000
+rect.Shadow.Transparency = 0.55  // ~45% 不透明黑色
+```
+
+幂等处理：将 3 个矩形 Group 后，在 Group 的 `AlternativeText` 写 `"rf_frame"`，跑前先检查是否已存在，避免重复叠加。
 
 **③ 标题样式**
 

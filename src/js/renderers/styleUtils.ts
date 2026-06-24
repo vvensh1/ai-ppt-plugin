@@ -179,6 +179,92 @@ export function addSlideTitle(slide: Wpp.Slide, text: string, slideW: number): v
   try { tb.TextFrame.VerticalAnchor = 3; } catch {} // msoAnchorMiddle
 }
 
+// ── 模块标题（titlebg底图 + 节号 + 标题文字） ────────────
+
+const MODULE_IMG_W    = 150;
+const MODULE_H        = 60;
+const MODULE_GAP      = 12;
+export const MODULE_TITLE_NAME = 'module_title';
+
+function getTitlebgUrl(): string {
+  const base = window.location.origin +
+    window.location.pathname.replace(/\/[^/]*$/, '/');
+  return `${base}titlebg.png`;
+}
+
+/**
+ * 在指定位置添加模块标题：titlebg.png 底图 + 可选节号（白色居中）+ 标题文字（深蓝右置）。
+ * number 为空时底图仍显示，数字区留空。
+ */
+export function addModuleTitle(
+  slide: Wpp.Slide,
+  text: string,
+  left: number,
+  top: number,
+  availWidth: number,
+  number?: string,
+): void {
+  const shapes      = slide.Shapes;
+  const beforeCount = shapes.Count;
+
+  // 底图
+  try {
+    shapes.AddPicture(
+      getTitlebgUrl(),
+      0 as unknown as Kso.MsoTriState,  // LinkToFile = false
+      -1 as unknown as Kso.MsoTriState, // SaveWithDocument = true
+      left, top, MODULE_IMG_W, MODULE_H,
+    );
+  } catch {}
+
+  // 节号（可选）：白色 40pt 微软雅黑加粗，透明背景，居中叠放在底图上
+  if (number) {
+    const numBox = shapes.AddShape(msoRectType, left, top, MODULE_IMG_W, MODULE_H);
+    try { numBox.Fill.Visible = 0 as unknown as Kso.MsoTriState; } catch {}
+    hideLine(numBox);
+    const ntr = numBox.TextFrame.TextRange;
+    ntr.Text                      = number;
+    ntr.Font.Name                 = '微软雅黑';
+    ntr.Font.Size                 = 40;
+    ntr.Font.Bold                 = msoBool<typeof ntr.Font.Bold>(true);
+    setRgb(ntr.Font.Color, Colors.textInvert);
+    ntr.ParagraphFormat.Alignment = 2; // ppAlignCenter
+    try { numBox.TextFrame.VerticalAnchor = 3; } catch {} // msoAnchorMiddle
+  }
+
+  // 标题文字：深蓝 40pt 微软雅黑加粗，底图右侧
+  const textLeft  = left + MODULE_IMG_W + MODULE_GAP;
+  const textWidth = Math.max(10, availWidth - MODULE_IMG_W - MODULE_GAP);
+  const titleBox  = shapes.AddShape(msoRectType, textLeft, top, textWidth, MODULE_H);
+  try { titleBox.Fill.Visible = 0 as unknown as Kso.MsoTriState; } catch {}
+  hideLine(titleBox);
+  const ttr = titleBox.TextFrame.TextRange;
+  ttr.Text                      = text;
+  ttr.Font.Name                 = '微软雅黑';
+  ttr.Font.Size                 = 40;
+  ttr.Font.Bold                 = msoBool<typeof ttr.Font.Bold>(true);
+  setRgb(ttr.Font.Color, Colors.navy);
+  ttr.ParagraphFormat.Alignment = 1; // ppAlignLeft
+  try { titleBox.TextFrame.VerticalAnchor = 3; } catch {} // msoAnchorMiddle
+
+  // 打组并命名，供幂等检查使用
+  try {
+    const after = shapes.Count;
+    const added = after - beforeCount;
+    if (added >= 2) {
+      const indices: number[] = [];
+      for (let i = beforeCount + 1; i <= after; i++) indices.push(i);
+      type SR = { Group(): Wpp.Shape };
+      const group = (shapes.Range(indices as unknown as number) as unknown as SR).Group();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (group as any).Name = MODULE_TITLE_NAME;
+    } else if (added === 1) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (shapes.Item(after) as any).Name = MODULE_TITLE_NAME;
+    }
+  } catch {}
+}
+
 // ── groupNewShapes ────────────────────────────────────
 
 /** 将本次渲染新增的所有 shape 打组（beforeCount 是渲染前的 Shapes.Count）。
