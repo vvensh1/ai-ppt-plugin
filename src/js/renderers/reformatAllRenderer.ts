@@ -1,13 +1,14 @@
 import { Colors, SlideSize } from '../theme';
-import { addModuleTitle, MODULE_TITLE_NAME } from './styleUtils';
+import { addModuleTitle, MODULE_TITLE_NAME, MODULE_H } from './styleUtils';
 
 const msoRectType = 1 as unknown as Kso.MsoAutoShapeType;
 
 // ppPlaceholderTitle=1, ppPlaceholderCenterTitle=3
 const TITLE_TYPES = new Set([1, 3]);
 
-const FRAME_ALT_TEXT = 'rf_frame';
-const BORDER = 20; // 四边色带统一宽度（pt）
+const FRAME_ALT_TEXT    = 'rf_frame';
+const SCALED_NAME       = 'scaled_content';
+const BORDER            = 20; // 四边色带统一宽度（pt）
 
 function setRgb(cf: Wpp.ColorFormat, rgb: number): void {
   cf.ObjectThemeColor = 0 as Kso.MsoThemeColorIndex;
@@ -16,6 +17,43 @@ function setRgb(cf: Wpp.ColorFormat, rgb: number): void {
 
 function hideLine(s: Wpp.Shape): void {
   try { s.Line.Visible = 0 as unknown as Kso.MsoTriState; } catch {}
+}
+
+function shapeIsHidden(s: Wpp.Shape): boolean {
+  try { return (s.Visible as unknown as number) === 0; } catch { return false; }
+}
+
+function shapeName(s: Wpp.Shape): string {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  try { return (s as any).Name as string ?? ''; } catch { return ''; }
+}
+
+function shapeAltText(s: Wpp.Shape): string {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  try { return (s as any).AlternativeText as string ?? ''; } catch { return ''; }
+}
+
+const SYSTEM_SHAPE_NAMES = new Set([
+  MODULE_TITLE_NAME, FRAME_ALT_TEXT, 'slide_title_bar', SCALED_NAME,
+]);
+
+function isSystemShape(s: Wpp.Shape): boolean {
+  return SYSTEM_SHAPE_NAMES.has(shapeName(s)) || shapeAltText(s) === FRAME_ALT_TEXT;
+}
+
+function isPlaceholder(s: Wpp.Shape): boolean {
+  try {
+    const pf = s.PlaceholderFormat;
+    return pf != null && (pf.Type as unknown as number) > 0;
+  } catch { return false; }
+}
+
+function namedShapeExists(slide: Wpp.Slide, name: string): boolean {
+  const shapes = slide.Shapes;
+  for (let i = 1; i <= shapes.Count; i++) {
+    try { if (shapeName(shapes.Item(i)) === name) return true; } catch {}
+  }
+  return false;
 }
 
 // ── ① 背景底色 ────────────────────────────────────────────
@@ -27,81 +65,7 @@ function applyBackground(slide: Wpp.Slide): void {
   bg.Fill.ForeColor.RGB = Colors.pageBg;
 }
 
-// ── ② 装饰边框 ────────────────────────────────────────────
-
-function frameExists(slide: Wpp.Slide): boolean {
-  const shapes = slide.Shapes;
-  for (let i = 1; i <= shapes.Count; i++) {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if ((shapes.Item(i) as any).AlternativeText === FRAME_ALT_TEXT) return true;
-    } catch {}
-  }
-  return false;
-}
-
-function addSolidRect(
-  slide: Wpp.Slide, left: number, top: number, w: number, h: number, rgb: number,
-): Wpp.Shape {
-  const s = slide.Shapes.AddShape(msoRectType, left, top, w, h);
-  try { s.Fill.Solid(); setRgb(s.Fill.ForeColor, rgb); } catch {}
-  hideLine(s);
-  return s;
-}
-
-function applyFrame(slide: Wpp.Slide, W: number, H: number): void {
-  if (frameExists(slide)) return;
-
-  const midX = W / 2;
-  const beforeCount = slide.Shapes.Count;
-
-  // 左半 navy 矩形（全高）
-  addSolidRect(slide, 0, 0, midX, H, Colors.navy);
-  // 右半 red 矩形（全高）
-  addSolidRect(slide, midX, 0, W - midX, H, Colors.accent);
-
-  // 内容区矩形（浅灰，四边留 BORDER）
-  const contentRect = addSolidRect(
-    slide, BORDER, BORDER, W - 2 * BORDER, H - 2 * BORDER, Colors.pageBg,
-  );
-
-  // 对称外阴影（产生「悬浮面板」立体感）
-  try {
-    type ShadowObj = {
-      Visible: number;
-      OffsetX: number; OffsetY: number;
-      Blur: number;
-      ForeColor: { RGB: number };
-      Transparency: number;
-    };
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const shadow = (contentRect as any).Shadow as ShadowObj;
-    shadow.Visible      = -1;   // msoTrue
-    shadow.OffsetX      = 0;    // 对称扩散，无方向偏移
-    shadow.OffsetY      = 0;
-    shadow.Blur         = 12;
-    shadow.ForeColor.RGB = 0;   // 黑色
-    shadow.Transparency = 0.55; // ~45% 不透明
-  } catch {}
-
-  // 打组，写 AlternativeText 用于幂等检查，整体 SendToBack
-  try {
-    const after = slide.Shapes.Count;
-    const indices: number[] = [];
-    for (let i = beforeCount + 1; i <= after; i++) indices.push(i);
-
-    type SR = { Group(): Wpp.Shape };
-    const group = (
-      slide.Shapes.Range(indices as unknown as number) as unknown as SR
-    ).Group();
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (group as any).AlternativeText = FRAME_ALT_TEXT;
-    group.ZOrder(1); // msoSendToBack = 1
-  } catch {}
-}
-
-// ── ③ 标题样式 ────────────────────────────────────────────
+// ── ② 标题样式 ────────────────────────────────────────────
 
 interface TitleMatch { shape: Wpp.Shape; text: string; }
 
@@ -121,17 +85,16 @@ function findTitleInPlaceholders(slide: Wpp.Slide): TitleMatch | null {
   return null;
 }
 
-/** 阶段②：遍历所有 Shape，在幻灯片上 25% 区域找字号最大的文本框 */
 function findTitleInShapes(slide: Wpp.Slide, slideH: number): TitleMatch | null {
   const threshold = slideH * 0.25;
   let best: TitleMatch | null = null;
   let bestSize = 0;
-
   const shapes = slide.Shapes;
   for (let i = 1; i <= shapes.Count; i++) {
     try {
       const s = shapes.Item(i);
       if ((s.Top as number) > threshold) continue;
+      if (isSystemShape(s)) continue;
       const text = s.TextFrame?.TextRange?.Text?.trim();
       if (!text) continue;
       const size = (s.TextFrame.TextRange.Font.Size as number) ?? 0;
@@ -141,19 +104,8 @@ function findTitleInShapes(slide: Wpp.Slide, slideH: number): TitleMatch | null 
   return best;
 }
 
-function moduleTitleExists(slide: Wpp.Slide): boolean {
-  const shapes = slide.Shapes;
-  for (let i = 1; i <= shapes.Count; i++) {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if ((shapes.Item(i) as any).Name === MODULE_TITLE_NAME) return true;
-    } catch {}
-  }
-  return false;
-}
-
 function applyTitle(slide: Wpp.Slide, slideW: number, slideH: number): void {
-  if (moduleTitleExists(slide)) return;
+  if (namedShapeExists(slide, MODULE_TITLE_NAME)) return;
 
   const match =
     findTitleInPlaceholders(slide) ??
@@ -162,27 +114,124 @@ function applyTitle(slide: Wpp.Slide, slideW: number, slideH: number): void {
 
   try { match.shape.Visible = 0 as unknown as Kso.MsoTriState; } catch {}
 
-  // 模块标题置于内容区左上；left 内边距 10pt，top 内边距 25pt 避免与色带重叠
   addModuleTitle(
     slide,
     match.text,
-    BORDER + 10,
-    BORDER + 25,
+    BORDER + 10,       // left：内容区左侧留 10pt
+    BORDER + 5,        // top：紧贴上方色带，留 5pt 间隙
     slideW - 2 * (BORDER + 10),
-    // number 留空：reformatAll 场景无节号信息
   );
 }
 
-// ── ④ 正文字体统一 ────────────────────────────────────────
+// ── ③ 原有内容整体缩放 ────────────────────────────────────
+
+function scaleContent(slide: Wpp.Slide, W: number, H: number): void {
+  if (namedShapeExists(slide, SCALED_NAME)) return;
+
+  const shapes  = slide.Shapes;
+  const indices: number[] = [];
+
+  for (let i = 1; i <= shapes.Count; i++) {
+    try {
+      const s = shapes.Item(i);
+      if (shapeIsHidden(s))  continue; // 已隐藏（如被 applyTitle 处理过的 Placeholder）
+      if (isSystemShape(s))  continue; // module_title 等系统形状
+      if (isPlaceholder(s))  continue; // Placeholder 无法入组
+      indices.push(i);
+    } catch {}
+  }
+
+  if (indices.length === 0) return;
+
+  const TITLE_GAP = 10; // 标题底部与内容区之间的间距
+  const safeL = BORDER;
+  const safeT = BORDER + MODULE_H + TITLE_GAP; // 标题下方开始
+  const safeW = W - 2 * BORDER;
+  const safeH = H - safeT - BORDER;            // 留出下方色带
+
+  try {
+    if (indices.length === 1) {
+      const s = shapes.Item(indices[0]);
+      s.Left   = safeL as unknown as typeof s.Left;
+      s.Top    = safeT as unknown as typeof s.Top;
+      s.Width  = safeW as unknown as typeof s.Width;
+      s.Height = safeH as unknown as typeof s.Height;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (s as any).Name = SCALED_NAME;
+    } else {
+      type SR = { Group(): Wpp.Shape };
+      const group = (
+        shapes.Range(indices as unknown as number) as unknown as SR
+      ).Group();
+      group.Left   = safeL as unknown as typeof group.Left;
+      group.Top    = safeT as unknown as typeof group.Top;
+      group.Width  = safeW as unknown as typeof group.Width;
+      group.Height = safeH as unknown as typeof group.Height;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (group as any).Name = SCALED_NAME;
+    }
+  } catch {}
+}
+
+// ── ④ 装饰边框 ────────────────────────────────────────────
+
+function addSolidRect(
+  slide: Wpp.Slide, left: number, top: number, w: number, h: number, rgb: number,
+): Wpp.Shape {
+  const s = slide.Shapes.AddShape(msoRectType, left, top, w, h);
+  try { s.Fill.Solid(); setRgb(s.Fill.ForeColor, rgb); } catch {}
+  hideLine(s);
+  return s;
+}
+
+function applyFrame(slide: Wpp.Slide, W: number, H: number): void {
+  if (shapeAltText(slide.Shapes.Item(1)) === FRAME_ALT_TEXT) return; // fast path
+  // full scan fallback
+  const shapes = slide.Shapes;
+  for (let i = 1; i <= shapes.Count; i++) {
+    try { if (shapeAltText(shapes.Item(i)) === FRAME_ALT_TEXT) return; } catch {}
+  }
+
+  const midX        = W / 2;
+  const beforeCount = shapes.Count;
+
+  addSolidRect(slide, 0,    0, midX,        H, Colors.navy);
+  addSolidRect(slide, midX, 0, W - midX,    H, Colors.accent);
+
+  const contentRect = addSolidRect(
+    slide, BORDER, BORDER, W - 2 * BORDER, H - 2 * BORDER, Colors.pageBg,
+  );
+
+  try {
+    type ShadowObj = {
+      Visible: number; OffsetX: number; OffsetY: number;
+      Blur: number; ForeColor: { RGB: number }; Transparency: number;
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const sh = (contentRect as any).Shadow as ShadowObj;
+    sh.Visible = -1; sh.OffsetX = 0; sh.OffsetY = 0;
+    sh.Blur = 12; sh.ForeColor.RGB = 0; sh.Transparency = 0.55;
+  } catch {}
+
+  try {
+    const after   = slide.Shapes.Count;
+    const idxs    = Array.from({ length: after - beforeCount }, (_, k) => beforeCount + 1 + k);
+    type SR = { Group(): Wpp.Shape };
+    const group = (shapes.Range(idxs as unknown as number) as unknown as SR).Group();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (group as any).AlternativeText = FRAME_ALT_TEXT;
+    group.ZOrder(1); // msoSendToBack
+  } catch {}
+}
+
+// ── ⑤ 正文字体统一 ────────────────────────────────────────
 
 function applyFonts(slide: Wpp.Slide): void {
   const shapes = slide.Shapes;
   for (let i = 1; i <= shapes.Count; i++) {
     try {
       const s = shapes.Item(i);
-      // 跳过边框 Group（无文字，但防御性跳过）
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if ((s as any).AlternativeText === FRAME_ALT_TEXT) continue;
+      if (isSystemShape(s)) continue;
       const tr = s.TextFrame?.TextRange;
       if (!tr) continue;
       tr.Font.Name = '微软雅黑';
@@ -193,26 +242,27 @@ function applyFonts(slide: Wpp.Slide): void {
 // ── 主入口 ────────────────────────────────────────────────
 
 export function reformatAll(): string {
-  const app = window.Application;
+  const app  = window.Application;
   const pres = app?.ActivePresentation;
   if (!pres) throw new Error('请先在 WPS 中打开一个演示文稿');
 
   type PS = { PageSetup: { SlideWidth: number; SlideHeight: number } };
-  const ps = (pres as unknown as PS).PageSetup;
+  const ps     = (pres as unknown as PS).PageSetup;
   const slideW = ps?.SlideWidth  ?? SlideSize.width;
   const slideH = ps?.SlideHeight ?? SlideSize.height;
 
-  const total = pres.Slides.Count;
-  let done = 0;
+  const total  = pres.Slides.Count;
+  let   done   = 0;
   const failed: number[] = [];
 
   for (let i = 1; i <= total; i++) {
     try {
       const slide = pres.Slides.Item(i);
       applyBackground(slide);
-      applyFrame(slide, slideW, slideH);
-      applyTitle(slide, slideW, slideH);
-      applyFonts(slide);
+      applyTitle(slide, slideW, slideH);   // ② 先找标题、隐藏原形状
+      scaleContent(slide, slideW, slideH); // ③ 再缩放剩余内容进安全区
+      applyFrame(slide, slideW, slideH);   // ④ 最后加边框（SendToBack）
+      applyFonts(slide);                   // ⑤ 字体统一
       done++;
     } catch {
       failed.push(i);

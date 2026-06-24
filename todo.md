@@ -99,7 +99,7 @@
 
 参考图：bg.png（海军蓝 + 红色分栏边框，浅灰内容区，内容区带立体阴影）
 
-每张幻灯片依次执行以下四步：
+每张幻灯片依次执行以下五步：
 
 **① 背景底色**
 ```
@@ -107,62 +107,76 @@ slide.Background.Fill.Solid()
 slide.Background.Fill.ForeColor.RGB = Colors.pageBg  // #F0F0F0，浅灰底
 ```
 
-**② 装饰边框（3 个矩形，SendToBack）**
+**② 标题样式**
 
-读取实际尺寸（用户是 16:9，不能硬编码）：
+优先读 `slide.Shapes.Placeholders` 中 type=1/3 的文字；若无 Placeholder，取上 25% 区域字号最大的文本框。
+
+处理：
+- 取出标题文字
+- 将原形状设为 `Visible=0`（隐藏，不删）
+- 用 `addModuleTitle(slide, text, ...)` 添加 titlebg 底图 + 深蓝标题文字
+- 幂等：查找名为 `'module_title'` 的 shape，已存在则跳过
+
+**③ 原有内容整体缩放（scaleContent）**
+
+> 目的：将原 PPT 中占满全幅的内容压缩进色带安全区，避免与边框重叠。
+
+必须在 ② 之后执行（applyTitle 已隐藏 Placeholder，scaleContent 才能排除它）。
+
+**收集可缩放形状**：遍历所有 shape，排除以下三类：
+- `Visible = 0` 的形状（已隐藏的 Placeholder 等）
+- 系统形状（`Name` 为 `module_title` / `rf_frame` / `slide_title_bar`）
+- Placeholder 类型（`PlaceholderFormat` 有效值，无论是否可见）
+
+**打组**：
+- 0 个 → 跳过
+- 1 个 → 直接对该 shape 设置位置/尺寸
+- 2+ 个 → `ShapeRange.Group()` 得到 Group shape
+
+**缩放到安全区**：
 ```
-W = app.ActivePresentation.PageSetup.SlideWidth   // 运行时读，如 960pt
-H = app.ActivePresentation.PageSetup.SlideHeight  // 540pt
+safeLeft = BORDER         // 20
+safeTop  = BORDER         // 20
+safeW    = W - 2*BORDER   // 左右各留 20pt
+safeH    = H - 2*BORDER   // 上下各留 20pt
+
+group.Left   = safeLeft
+group.Top    = safeTop
+group.Width  = safeW
+group.Height = safeH
+```
+直接赋值 Width/Height，WPS 会等比缩放组内所有 shape（允许轻微拉伸）。
+
+**幂等**：将结果命名为 `'scaled_content'`，下次运行前检查是否已存在。
+
+**④ 装饰边框（3 个矩形，SendToBack）**
+
+读取实际尺寸：
+```
+W = app.ActivePresentation.PageSetup.SlideWidth
+H = app.ActivePresentation.PageSetup.SlideHeight
 midX   = W / 2
-BORDER = 20   // 四边色带统一宽度（pt），上下左右保持一致
+BORDER = 20
 ```
-
-原理：左半 navy 矩形 + 右半 red 矩形铺满全幅，再将浅灰内容矩形叠于其上，形成四边等宽色带；内容矩形与背景同色，阴影是唯一的视觉分隔。
 
 | 形状 | 说明 | left | top | width | height |
 |------|------|------|-----|-------|--------|
 | 左半 navy | 左侧深蓝底 | 0 | 0 | midX | H |
 | 右半 red | 右侧红色底 | midX | 0 | W−midX | H |
-| 内容区矩形 | 浅灰面板，四边留 BORDER | BORDER | BORDER | W−2×BORDER | H−2×BORDER |
+| 内容区矩形 | 浅灰面板，四边留 BORDER，带对称阴影 | BORDER | BORDER | W−2×BORDER | H−2×BORDER |
 
-全部 `hideLine` + `Fill.Solid()` + 颜色 + `ZOrder(ppSendToBack=1)`
+全部 `hideLine` + `Fill.Solid()` + `ZOrder(msoSendToBack=1)`
 
-**内容区矩形阴影（立体效果）**：
+内容矩形阴影：`Blur=12, OffsetX/Y=0, Transparency=0.55`，产生「悬浮面板」立体感。
 
-内容区矩形与幻灯片背景同为浅灰（`#F0F0F0`），但作为独立形状可附加阴影。阴影四周对称扩散，在浅灰面板与彩色色带之间形成自然过渡，产生「悬浮面板」立体感。
-```
-rect.Fill.ForeColor.RGB = Colors.pageBg  // #F0F0F0，与背景同色
-rect.Shadow.Visible = msoTrue
-rect.Shadow.OffsetX = 0           // 对称扩散，无方向偏移
-rect.Shadow.OffsetY = 0
-rect.Shadow.Blur = 12             // 扩散半径 ~12 pt
-rect.Shadow.ForeColor.RGB = 0x000000
-rect.Shadow.Transparency = 0.55  // ~45% 不透明黑色
-```
+幂等：Group 的 `AlternativeText` 写 `"rf_frame"`，跑前先检查。
 
-幂等处理：将 3 个矩形 Group 后，在 Group 的 `AlternativeText` 写 `"rf_frame"`，跑前先检查是否已存在，避免重复叠加。
+**⑤ 正文字体统一**
 
-**③ 标题样式**
-
-优先读 `slide.Shapes.Placeholders` 中 type=1（ppPlaceholderTitle）的文字；若无 Placeholder，取上半区最大字号文本框。
-
-处理：
-- 取出标题文字
-- 将原 Placeholder 设为 `Visible=0`（隐藏，不删）
-- 用 `addSlideTitle(slide, text)` 在原位添加深蓝矩形+白字标题栏（复用流程一已实现的函数）
-
-**④ 正文字体统一**
-
-遍历所有可见 TextFrame，仅统一字体族（不改字号，避免破坏用户排版）：
+遍历所有可见非系统 TextFrame，统一字体族：
 ```
 tr.Font.Name = '微软雅黑'
 ```
-英文数字部分通过 PPT 主题字体自动映射 Arial，无需单独设置。
-
-**进度与反馈**
-
-每处理完一页调用传入的 `onProgress(i, total)` 回调，由 UI 显示「第 x / N 页…」。
-处理完成后汇总返回「已套用 N 页模板样式」。
 
 **异常策略**：每页用 try-catch 包裹，单页失败不中断全局，失败页号汇总到结尾提示。
 

@@ -181,9 +181,9 @@ export function addSlideTitle(slide: Wpp.Slide, text: string, slideW: number): v
 
 // ── 模块标题（titlebg底图 + 节号 + 标题文字） ────────────
 
-const MODULE_IMG_W    = 150;
-const MODULE_H        = 60;
-const MODULE_GAP      = 12;
+const MODULE_IMG_W           = 150;
+export const MODULE_H        = 60;
+const MODULE_GAP             = 12;
 export const MODULE_TITLE_NAME = 'module_title';
 
 function hasChinese(text: string): boolean {
