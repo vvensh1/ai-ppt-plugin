@@ -203,14 +203,12 @@ function applyFrame(slide: Wpp.Slide, W: number, H: number): void {
   );
 
   try {
-    type ShadowObj = {
-      Visible: number; OffsetX: number; OffsetY: number;
-      Blur: number; ForeColor: { RGB: number }; Transparency: number;
-    };
+    type GlowObj = { Color: { RGB: number }; Radius: number; Transparency: number };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const sh = (contentRect as any).Shadow as ShadowObj;
-    sh.Visible = -1; sh.OffsetX = 0; sh.OffsetY = 0;
-    sh.Blur = 12; sh.ForeColor.RGB = 0; sh.Transparency = 0.55;
+    const glow = (contentRect as any).Glow as GlowObj;
+    glow.Color.RGB    = 0;    // 黑色发光
+    glow.Radius       = 20;   // 发光半径 20pt
+    glow.Transparency = 0.8;  // 80% 透明，效果柔和
   } catch {}
 
   try {
