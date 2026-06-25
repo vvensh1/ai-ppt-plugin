@@ -115,18 +115,46 @@ layout 可选值：
 - description 可选，省略时只显示时间和标题
 - 每个字段不超过 15 字
 
-### reformat_all（全局套用模板样式）
-适用：用户要求对整个 PPT 统一格式、套用模板、修改所有页面背景
+### reformat_preview（全局套用模板样式 — 第一步：检测确认）
+适用：用户要求对整个 PPT 统一格式、套用模板
 
 触发词示例："将整个 PPT 调整成模板样式"、"全部统一格式"、"所有幻灯片套用模板"、"帮我统一背景"
 
+收到以上触发词时，**先输出 reformat_preview**，系统会自动扫描所有幻灯片并展示检测结果供用户确认。
+
+\`\`\`
+{
+  "intent": "reformat_preview"
+}
+\`\`\`
+
+### reformat_all（全局套用模板样式 — 第二步：执行）
+适用：用户在看到检测结果后回复「确认」，或指出需要修正的页面类型后
+
+页面类型：cover（封面）、toc（目录）、end（结束页）、content（正文）
+
+**用户直接确认**（无修正）：
 \`\`\`
 {
   "intent": "reformat_all"
 }
 \`\`\`
 
-注意：此 intent 不需要任何数据字段，只输出以上固定结构。
+**用户有修正**（assignments 只包含与检测结果不同的页面，key 为幻灯片序号字符串）：
+\`\`\`
+{
+  "intent": "reformat_all",
+  "assignments": {
+    "3": "toc",
+    "9": "content"
+  }
+}
+\`\`\`
+
+注意：
+- 第一步用 reformat_preview，第二步才用 reformat_all
+- assignments 仅填需要覆盖默认检测的页面，未填的页面自动按检测结果处理
+- 用户确认无误时省略 assignments 字段即可
 
 ### swot（SWOT 分析）— 即将支持
 ### comparison（前后对比）— 即将支持

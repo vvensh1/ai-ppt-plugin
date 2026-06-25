@@ -1,9 +1,9 @@
-<customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui">
+<customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui" loadImage="loadImage">
     <ribbon>
         <tabs>
-            <tab id="AI_PPT_Tab" label="企业 AI 助手">
+            <tab id="AI_PPT_Tab" label="CNPED AI">
                 <group id="Group_1" label="智能工具">
-                    <button id="btn_open_ai" label="开启 AI 侧边栏" size="large" onAction="OnRibbonButtonClick" imageMso="PropertySheet" />
+                    <button id="btn_open_ai" label="AI 助手" size="large" onAction="OnRibbonButtonClick" image="ai_icon" />
                 </group>
             </tab>
         </tabs>

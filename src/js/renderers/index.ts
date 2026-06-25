@@ -1,9 +1,10 @@
-import { IntentPayload, TableIntent, ChartIntent, TimelineIntent } from '../intentTypes';
-import { renderTable }      from './tableRenderer';
-import { renderChart }      from './chartRenderer';
-import { renderTimeline }   from './timelineRenderer';
-import { restyleSelection } from './restyleRenderer';
-import { reformatAll }      from './reformatAllRenderer';
+import { IntentPayload, TableIntent, ChartIntent, TimelineIntent, ReformatAllIntent } from '../intentTypes';
+import { renderTable }        from './tableRenderer';
+import { renderChart }        from './chartRenderer';
+import { renderTimeline }     from './timelineRenderer';
+import { restyleSelection }   from './restyleRenderer';
+import { reformatAll }        from './reformatAllRenderer';
+import { reformatPreview }    from './reformatPreviewRenderer';
 
 /** 获取当前激活的幻灯片 */
 function getActiveSlide(): Wpp.Slide {
@@ -24,8 +25,11 @@ function getActiveSlide(): Wpp.Slide {
 /** 根据 intent 类型调度到对应渲染器，返回自定义成功消息（可选） */
 export function dispatchIntent(payload: IntentPayload): string | void {
   switch (payload.intent) {
+    case 'reformat_preview':
+      return reformatPreview();
+
     case 'reformat_all':
-      return reformatAll();
+      return reformatAll((payload as ReformatAllIntent).assignments);
 
     case 'restyle':
       restyleSelection();

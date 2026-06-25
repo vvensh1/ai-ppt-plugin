@@ -1,5 +1,6 @@
 import { Colors, SlideSize } from '../theme';
 import { addModuleTitle, MODULE_TITLE_NAME, MODULE_H } from './styleUtils';
+import { PageType } from '../intentTypes';
 
 const msoRectType = 1 as unknown as Kso.MsoAutoShapeType;
 
@@ -54,6 +55,76 @@ function namedShapeExists(slide: Wpp.Slide, name: string): boolean {
     try { if (shapeName(shapes.Item(i)) === name) return true; } catch {}
   }
   return false;
+}
+
+// ── 页面类型识别 ──────────────────────────────────────────
+
+const COVER_LAYOUT_KEYWORDS = ['封面', '标题幻灯片', 'title slide', 'cover'];
+const TOC_KEYWORDS           = ['目录', 'contents', 'agenda', '议程'];
+const END_KEYWORDS           = ['谢谢', 'thank you', 'thanks'];
+
+export interface SlideClassification {
+  type: PageType;
+  hint: string;
+}
+
+export function getSlideText(slide: Wpp.Slide): string {
+  const parts: string[] = [];
+  const shapes = slide.Shapes;
+  for (let i = 1; i <= shapes.Count; i++) {
+    try {
+      const text = shapes.Item(i).TextFrame?.TextRange?.Text?.trim();
+      if (text) parts.push(text);
+    } catch {}
+  }
+  return parts.join(' ');
+}
+
+function getLayoutName(slide: Wpp.Slide): string {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return ((slide as any).Layout?.Name as string) ?? '';
+  } catch { return ''; }
+}
+
+function hasCenterTitlePlaceholder(slide: Wpp.Slide): boolean {
+  try {
+    const phs = slide.Shapes.Placeholders;
+    for (let i = 1; i <= phs.Count; i++) {
+      try {
+        const t = phs.Item(i).PlaceholderFormat?.Type as unknown as number;
+        if (t === 3) return true; // ppPlaceholderCenterTitle
+      } catch {}
+    }
+  } catch {}
+  return false;
+}
+
+export function classifySlide(slide: Wpp.Slide, index: number, total: number): SlideClassification {
+  // ① Layout 名称（强信号）
+  const layoutName = getLayoutName(slide).toLowerCase();
+  if (COVER_LAYOUT_KEYWORDS.some(k => layoutName.includes(k))) {
+    return { type: 'cover', hint: `版式「${getLayoutName(slide)}」` };
+  }
+
+  // ② 居中标题占位符 type=3（强信号，封面/节标题专用）
+  if (hasCenterTitlePlaceholder(slide)) {
+    return { type: 'cover', hint: '含居中标题占位符' };
+  }
+
+  // ③ 文字关键词（弱信号，只保留高置信度词）
+  const text  = getSlideText(slide);
+  const lower = text.toLowerCase();
+
+  const tocKw = TOC_KEYWORDS.find(k => lower.includes(k));
+  if (tocKw) return { type: 'toc', hint: `含「${tocKw}」关键词` };
+
+  const endKw = END_KEYWORDS.find(k => lower.includes(k));
+  if (endKw) return { type: 'end', hint: `含「${endKw}」关键词` };
+
+  // ④ 兜底：一律归为正文，由用户在预览步骤修正
+  void index; void total;
+  return { type: 'content', hint: '普通内容页' };
 }
 
 // ── ① 背景底色 ────────────────────────────────────────────
@@ -237,9 +308,27 @@ function applyFonts(slide: Wpp.Slide): void {
   }
 }
 
+// ── 封面 / 结束页 layout（保留原有内容布局，只套外框和字体） ──
+
+function applyCoverEndLayout(slide: Wpp.Slide, W: number, H: number): void {
+  applyBackground(slide);
+  applyFrame(slide, W, H);
+  applyFonts(slide);
+}
+
+// ── 正文 / 目录 layout（完整五步） ───────────────────────
+
+function applyContentLayout(slide: Wpp.Slide, W: number, H: number): void {
+  applyBackground(slide);
+  applyTitle(slide, W, H);
+  scaleContent(slide, W, H);
+  applyFrame(slide, W, H);
+  applyFonts(slide);
+}
+
 // ── 主入口 ────────────────────────────────────────────────
 
-export function reformatAll(): string {
+export function reformatAll(assignments?: Record<string, PageType>): string {
   const app  = window.Application;
   const pres = app?.ActivePresentation;
   if (!pres) throw new Error('请先在 WPS 中打开一个演示文稿');
@@ -255,12 +344,14 @@ export function reformatAll(): string {
 
   for (let i = 1; i <= total; i++) {
     try {
-      const slide = pres.Slides.Item(i);
-      applyBackground(slide);
-      applyTitle(slide, slideW, slideH);   // ② 先找标题、隐藏原形状
-      scaleContent(slide, slideW, slideH); // ③ 再缩放剩余内容进安全区
-      applyFrame(slide, slideW, slideH);   // ④ 最后加边框（SendToBack）
-      applyFonts(slide);                   // ⑤ 字体统一
+      const slide    = pres.Slides.Item(i);
+      const pageType = assignments?.[String(i)] ?? classifySlide(slide, i, total).type;
+
+      if (pageType === 'cover' || pageType === 'end') {
+        applyCoverEndLayout(slide, slideW, slideH);
+      } else {
+        applyContentLayout(slide, slideW, slideH);
+      }
       done++;
     } catch {
       failed.push(i);

@@ -19,6 +19,13 @@ export function OnRibbonButtonClick(control: RibbonControl): void {
   }
 }
 
-window.OnRibbonButtonClick = OnRibbonButtonClick;
+export function loadImage(imageName: string): string {
+  const base = window.location.origin +
+    window.location.pathname.replace(/\/[^/]*$/, '/');
+  return `${base}images/${imageName}.svg`;
+}
 
-export default { OnRibbonButtonClick };
+window.OnRibbonButtonClick = OnRibbonButtonClick;
+window.loadImage = loadImage;
+
+export default { OnRibbonButtonClick, loadImage };

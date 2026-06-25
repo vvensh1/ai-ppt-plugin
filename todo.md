@@ -15,11 +15,11 @@
 - [x] `intentParser.ts` —— `tryParseIntent` / `looksLikeIntent`
 - [x] `tableRenderer.ts` —— 原生 WPS 表格，深蓝表头 + 斑马纹，直接 `cell.Shape.Fill` 写色
 - [x] `chartRenderer.ts` —— 折线图 / 柱状图 / 条形图，多系列支持
+- [x] `timelineRenderer.ts` —— 横向（节点上下交错）+ 垂直，同心圆节点（渐变轴线暂降级为纯色，见 BUGS.md #001）
 
 ### 待实现
 
 #### 1-A  补全缺失的渲染器
-- [x] `timelineRenderer.ts` —— 横向（节点上下交错）+ 垂直，同心圆节点（渐变轴线暂降级为纯色，见 BUGS.md #001）
 - [ ] `swotRenderer.ts` —— 2×2 四象限布局，用 `AddShape(矩形)` 拼色块
 - [ ] `comparisonRenderer.ts` —— 左右两列对比，带彩色竖条装饰
 - [ ] `gridRenderer.ts` —— 无边框卡片网格（Grid / Modular Layout），见 design.md「卡片网格规范」
@@ -34,13 +34,11 @@
 #### 1-B  为每个生成内容加标题栏 ✅
 - [x] `addSlideTitle(slide, text)` —— 深蓝矩形（56pt）+ 白字 48pt + 左侧红色 4.5pt 竖条
 - [x] `tableRenderer` / `chartRenderer` 已接入（chart 内部 HasTitle 改为 false）
-- [ ] `swotRenderer` / `timelineRenderer` / `comparisonRenderer` 待实现后一并接入
+- [ ] `swotRenderer` / `comparisonRenderer` 待实现后一并接入
 
 #### 1-C  系统提示词补全
-- [ ] 在 `systemPrompt.ts` 中补充 `swot` / `timeline` / `comparison` 的 JSON schema 示例
-
-#### 1-D  ✅ 已验证
-- [x] Flow 1 生成表格后 UI 正常显示「✓ 数据表格 已插入当前幻灯片」
+- [x] `timelineRenderer` 的 JSON schema 已在 `systemPrompt.ts` 中补充
+- [ ] `systemPrompt.ts` 补充 `swot` / `comparison` 的 JSON schema 示例（当前标注为「即将支持」）
 
 ---
 
@@ -84,108 +82,78 @@
 ## 流程三：全局 PPT 套用模板样式
 
 > 触发词：「将整个 PPT 调整成模板样式」「全部统一格式」  
-> 路径：AI 输出 `reformat_all` intent → 遍历所有 Slide 所有 Shape → 逐一应用样式
+> 路径：AI 输出 `reformat_all` intent → 遍历所有 Slide → 按页面类型套用对应模板
 
-### 已完成
-- [x] 共用工具函数（`applyTableStyle` / `applyChartStyle`）已由流程二完成，直接复用
+### 已完成（正文页）
+- [x] `reformatAllRenderer.ts` 正文页五步流程：背景底色、标题处理、内容缩放、装饰边框（SendToBack）、字体统一
+- [x] `intentTypes.ts` 添加 `ReformatAllIntent`
+- [x] `systemPrompt.ts` 补充触发词和 JSON schema
 
-### 待实现
+### 待实现：3-C  多页面类型模板 + 用户确认流程
 
-#### 3-A  新增 intent 类型
-- [x] `intentTypes.ts` 添加 `ReformatAllIntent { intent: 'reformat_all' }`
-- [ ] `systemPrompt.ts` 补充触发词（「将整个 PPT 调整成模板样式」「全部统一格式」）
+**背景**：当前对所有幻灯片套用同一套正文模板，封面/结束页/目录页有专属设计需求。  
+**核心设计**：先检测 → 用户确认/修正 → 再执行，LLM 负责解析修正意见并生成最终分配方案。
 
-#### 3-B  `reformatAllRenderer.ts` — 设计方案
+#### 交互流程
 
-参考图：bg.png（海军蓝 + 红色分栏边框，浅灰内容区，内容区带立体阴影）
-
-每张幻灯片依次执行以下五步：
-
-**① 背景底色**
 ```
-slide.Background.Fill.Solid()
-slide.Background.Fill.ForeColor.RGB = Colors.pageBg  // #F0F0F0，浅灰底
-```
+用户："帮我统一 PPT 样式"
+  ↓
+LLM → {"intent": "reformat_preview"}
+  ↓
+系统扫描所有幻灯片，关键词分类，输出到对话框：
 
-**② 标题样式**
-
-优先读 `slide.Shapes.Placeholders` 中 type=1/3 的文字；若无 Placeholder，取上 25% 区域字号最大的文本框。
-
-处理：
-- 取出标题文字
-- 将原形状设为 `Visible=0`（隐藏，不删）
-- 用 `addModuleTitle(slide, text, ...)` 添加 titlebg 底图 + 深蓝标题文字
-- 幂等：查找名为 `'module_title'` 的 shape，已存在则跳过
-
-**③ 原有内容整体缩放（scaleContent）**
-
-> 目的：将原 PPT 中占满全幅的内容压缩进色带安全区，避免与边框重叠。
-
-必须在 ② 之后执行（applyTitle 已隐藏 Placeholder，scaleContent 才能排除它）。
-
-**收集可缩放形状**：遍历所有 shape，排除以下三类：
-- `Visible = 0` 的形状（已隐藏的 Placeholder 等）
-- 系统形状（`Name` 为 `module_title` / `rf_frame` / `slide_title_bar`）
-- Placeholder 类型（`PlaceholderFormat` 有效值，无论是否可见）
-
-**打组**：
-- 0 个 → 跳过
-- 1 个 → 直接对该 shape 设置位置/尺寸
-- 2+ 个 → `ShapeRange.Group()` 得到 Group shape
-
-**缩放到安全区**：
-```
-safeLeft = BORDER         // 20
-safeTop  = BORDER         // 20
-safeW    = W - 2*BORDER   // 左右各留 20pt
-safeH    = H - 2*BORDER   // 上下各留 20pt
-
-group.Left   = safeLeft
-group.Top    = safeTop
-group.Width  = safeW
-group.Height = safeH
-```
-直接赋值 Width/Height，WPS 会等比缩放组内所有 shape（允许轻微拉伸）。
-
-**幂等**：将结果命名为 `'scaled_content'`，下次运行前检查是否已存在。
-
-**④ 装饰边框（3 个矩形，SendToBack）**
-
-读取实际尺寸：
-```
-W = app.ActivePresentation.PageSetup.SlideWidth
-H = app.ActivePresentation.PageSetup.SlideHeight
-midX   = W / 2
-BORDER = 20
+  "检测到以下页面类型：
+   • 第1页（封面）：「2024年度报告」
+   • 第2页（目录）：含「目录」关键词
+   • 第3-8页（正文）：普通内容页
+   • 第9页（结束页）：含「谢谢」
+   如有误判请告诉我，或直接回复「确认」开始套用。"
+  ↓
+用户："确认" 或 "第3页也是目录"
+  ↓
+LLM 结合上下文 → {"intent": "reformat_all", "assignments": {
+  "1":"cover", "2":"toc", "3":"toc",
+  "4-8":"content", "9":"content"
+}}
+  ↓
+执行渲染
 ```
 
-| 形状 | 说明 | left | top | width | height |
-|------|------|------|-----|-------|--------|
-| 左半 navy | 左侧深蓝底 | 0 | 0 | midX | H |
-| 右半 red | 右侧红色底 | midX | 0 | W−midX | H |
-| 内容区矩形 | 浅灰面板，四边留 BORDER，带对称阴影 | BORDER | BORDER | W−2×BORDER | H−2×BORDER |
+#### 页面类型识别策略（位置启发式 + 关键词）
 
-全部 `hideLine` + `Fill.Solid()` + `ZOrder(msoSendToBack=1)`
+| 优先级 | 条件 | 判定为 |
+|--------|------|--------|
+| 1 | 第 1 页 | cover |
+| 2 | 最后 1 页 | end |
+| 3 | 文字含「目录」/「CONTENTS」 | toc |
+| 4 | 文字含「谢谢」/「Thank You」/「THANKS」 | end |
+| 5 | 其余 | content |
 
-内容矩形阴影：`Blur=12, OffsetX/Y=0, Transparency=0.55`，产生「悬浮面板」立体感。
+#### 各页面类型的模板差异
 
-幂等：Group 的 `AlternativeText` 写 `"rf_frame"`，跑前先检查。
+| | 封面 cover | 目录 toc | 结束页 end | 正文 content |
+|---|---|---|---|---|
+| 背景色带 | 左右各半（同正文） | 左窄条约 1/4 宽 | 左右各半 | 左右各半 |
+| module_title 条 | 不加 | 可选 | 不加 | 加 |
+| 内容缩放 | 不做 | 右侧 3/4 区域 | 不做 | 做 |
+| 字体统一 | 做 | 做 | 做 | 做 |
 
-**⑤ 正文字体统一**
+#### 需要新增/修改的内容
 
-遍历所有可见非系统 TextFrame，统一字体族：
-```
-tr.Font.Name = '微软雅黑'
-```
-
-**异常策略**：每页用 try-catch 包裹，单页失败不中断全局，失败页号汇总到结尾提示。
+- [x] `intentTypes.ts`：新增 `ReformatPreviewIntent`、`PageType`；`ReformatAllIntent` 增加可选 `assignments?: Record<string, PageType>`
+- [x] `reformatAllRenderer.ts`：导出 `classifySlide()`（位置+关键词）、`getSlideText()`；`reformatAll()` 按 assignments 分派 cover/end（只套框+字体）或 content/toc（完整五步）
+- [x] 新增 `reformatPreviewRenderer.ts`：扫描分类、连续正文页合并区间、返回确认文字（不修改 PPT）
+- [x] `systemPrompt.ts`：两步流程——触发词→`reformat_preview`，用户确认→`reformat_all`（含 assignments 说明）
+- [x] `renderers/index.ts`：注册 `reformat_preview` 分派，`reformat_all` 传递 assignments
 
 ---
 
 ## 开发顺序
 
 ```
-当前 → 1-A（swot / timeline / comparison renderer）
-     → 1-C（systemPrompt 补充新 intent）
-     → 3-A/B（Flow 3，成本低，复用 applyTableStyle/ChartStyle）
+当前 → 3-C（多页面类型模板 + 确认流程）
+     → 1-A（swot / comparison renderer）
+     → 1-C（systemPrompt 补充新 intent schema）
+     → 2-E（时间轴 restyle）
 ```

@@ -4,6 +4,7 @@
 interface Window {
   ribbon?: unknown;
   OnRibbonButtonClick?: (control: { Id: string }) => void;
+  loadImage?: (imageName: string) => string;
 }
 
 // CSS / 静态资源模块声明

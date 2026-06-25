@@ -9,6 +9,15 @@ import './taskpane.css';
 
 const GENERATING_PLACEHOLDER = '⏳ 正在生成图表数据…';
 
+const PRESET_PROMPTS = [
+  { label: '统一 PPT 样式', text: '帮我统一当前 PPT 所有幻灯片的字体、颜色和排版风格' },
+  { label: '生成数据表格', text: '生成一个示例数据表格，包含表头和 5 行数据' },
+  { label: '插入折线图', text: '根据以下数据生成一个折线图：2020年100、2021年150、2022年120、2023年200、2024年280' },
+  { label: '制作时间轴', text: '为我生成一个项目时间轴，包含需求分析、设计、开发、测试、上线五个阶段' },
+  { label: 'SWOT 分析', text: '帮我生成一个产品的 SWOT 分析图，包含优势、劣势、机会和威胁四个象限' },
+  { label: '优化标题样式', text: '帮我优化当前幻灯片的标题样式，使其更加突出醒目' },
+];
+
 export default function Taskpane() {
   const [messages,  setMessages]  = useState<Message[]>([]);
   const [inputText, setInputText] = useState('');
@@ -23,7 +32,6 @@ export default function Taskpane() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  /** 更新最后一条 assistant 消息的内容 */
   const setLastMsg = (content: string) =>
     setMessages(prev => {
       const next = [...prev];
@@ -31,20 +39,17 @@ export default function Taskpane() {
       return next;
     });
 
-  const handleSend = async () => {
-    const text = inputText.trim();
+  const sendText = async (text: string) => {
     if (!text || isLoading) return;
 
     setError('');
     setInputText('');
 
-    // 可见消息（不含 system prompt）
     const visibleHistory: Message[] = [
       ...messages,
       { role: 'user', content: text },
     ];
 
-    // 注入 system prompt 后发给 API（不进入消息状态）
     const apiMessages: Message[] = [
       { role: 'system', content: SYSTEM_PROMPT },
       ...visibleHistory,
@@ -61,7 +66,6 @@ export default function Taskpane() {
       fullText = await chatStream(
         apiMessages,
         (accumulated) => {
-          // 若回复像 JSON 指令，显示友好占位符，不暴露原始 JSON
           setLastMsg(
             looksLikeIntent(accumulated) ? GENERATING_PLACEHOLDER : accumulated,
           );
@@ -80,11 +84,9 @@ export default function Taskpane() {
       setIsLoading(false);
     }
 
-    // ── 尝试解析图表指令 ──────────────────────────────────
     const intent = tryParseIntent(fullText);
 
     if (!intent) {
-      // 普通对话：若占位符残留（中途取消了 JSON 生成），清除它
       setMessages(prev => {
         const next = [...prev];
         const last = next[next.length - 1];
@@ -96,7 +98,6 @@ export default function Taskpane() {
       return;
     }
 
-    // 有合法 intent → 渲染到 WPS 画布
     setLastMsg('⚙️ 正在渲染到幻灯片…');
     try {
       const customMsg = dispatchIntent(intent);
@@ -115,6 +116,7 @@ export default function Taskpane() {
     }
   };
 
+  const handleSend = () => sendText(inputText.trim());
   const handleStop = () => { abortRef.current?.abort(); };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -128,17 +130,28 @@ export default function Taskpane() {
 
   return (
     <div className="tp-root">
-      <div className="tp-aurora">
-        <div className="tp-orb tp-orb--purple" />
-        <div className="tp-orb tp-orb--blue" />
-        <div className="tp-orb tp-orb--pink" />
-      </div>
-
       {isEmpty ? (
         <div className="tp-greeting-wrap">
-          <div className="tp-gem-icon">✦</div>
-          <h1 className="tp-hello">你好</h1>
-          <p className="tp-subtitle">需要我帮你做什么？</p>
+          <div className="tp-logo-area">
+            <div className="tp-gem-icon">✦</div>
+            <h1 className="tp-hello">CNPED AI</h1>
+            <p className="tp-subtitle">智能 PPT 助手，让演示更高效</p>
+          </div>
+
+          <div className="tp-preset-section">
+            <p className="tp-preset-label">快速开始</p>
+            <div className="tp-preset-grid">
+              {PRESET_PROMPTS.map((p) => (
+                <button
+                  key={p.label}
+                  className="tp-preset-card"
+                  onClick={() => sendText(p.text)}
+                >
+                  <span className="tp-preset-card-text">{p.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       ) : (
         <div className="tp-messages">
@@ -159,29 +172,32 @@ export default function Taskpane() {
 
       {error && <div className="tp-error">{error}</div>}
 
-      <div className="tp-input-wrap">
-        <textarea
-          className="tp-textarea"
-          placeholder="输入问题，Enter 发送，Shift+Enter 换行…"
-          value={inputText}
-          onChange={e => setInputText(e.target.value)}
-          onKeyDown={handleKeyDown}
-          rows={3}
-          disabled={isLoading}
-        />
-        <div className="tp-input-footer">
-          <span className="tp-hint">Shift + Enter 换行</span>
-          {isLoading ? (
-            <button className="tp-stop" onClick={handleStop}>⏹ 停止</button>
-          ) : (
-            <button
-              className="tp-send"
-              onClick={handleSend}
-              disabled={!inputText.trim()}
-            >
-              发送
-            </button>
-          )}
+      <div className="tp-input-outer">
+        <div className="tp-input-glow" />
+        <div className="tp-input-wrap">
+          <textarea
+            className="tp-textarea"
+            placeholder="输入问题，Enter 发送，Shift+Enter 换行…"
+            value={inputText}
+            onChange={e => setInputText(e.target.value)}
+            onKeyDown={handleKeyDown}
+            rows={3}
+            disabled={isLoading}
+          />
+          <div className="tp-input-footer">
+            <span className="tp-hint">Shift + Enter 换行</span>
+            {isLoading ? (
+              <button className="tp-stop" onClick={handleStop}>⏹ 停止</button>
+            ) : (
+              <button
+                className="tp-send"
+                onClick={handleSend}
+                disabled={!inputText.trim()}
+              >
+                发送
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>
