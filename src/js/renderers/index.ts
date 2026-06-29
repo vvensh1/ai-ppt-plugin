@@ -23,13 +23,16 @@ function getActiveSlide(): Wpp.Slide {
 }
 
 /** 根据 intent 类型调度到对应渲染器，返回自定义成功消息（可选） */
-export function dispatchIntent(payload: IntentPayload): string | void {
+export async function dispatchIntent(
+  payload: IntentPayload,
+  onProgress?: (current: number, total: number) => void,
+): Promise<string | void> {
   switch (payload.intent) {
     case 'reformat_preview':
       return reformatPreview();
 
     case 'reformat_all':
-      return reformatAll((payload as ReformatAllIntent).assignments);
+      return reformatAll((payload as ReformatAllIntent).assignments, onProgress);
 
     case 'restyle':
       restyleSelection();

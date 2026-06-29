@@ -308,27 +308,32 @@ function applyFonts(slide: Wpp.Slide): void {
   }
 }
 
+const tick = (): Promise<void> => new Promise(r => setTimeout(r, 0));
+
 // ── 封面 / 结束页 layout（保留原有内容布局，只套外框和字体） ──
 
-function applyCoverEndLayout(slide: Wpp.Slide, W: number, H: number): void {
-  applyBackground(slide);
-  applyFrame(slide, W, H);
+async function applyCoverEndLayout(slide: Wpp.Slide, W: number, H: number): Promise<void> {
+  applyBackground(slide); await tick();
+  applyFrame(slide, W, H); await tick();
   applyFonts(slide);
 }
 
 // ── 正文 / 目录 layout（完整五步） ───────────────────────
 
-function applyContentLayout(slide: Wpp.Slide, W: number, H: number): void {
-  applyBackground(slide);
-  applyTitle(slide, W, H);
-  scaleContent(slide, W, H);
-  applyFrame(slide, W, H);
+async function applyContentLayout(slide: Wpp.Slide, W: number, H: number): Promise<void> {
+  applyBackground(slide);    await tick();
+  applyTitle(slide, W, H);   await tick();
+  scaleContent(slide, W, H); await tick();
+  applyFrame(slide, W, H);   await tick();
   applyFonts(slide);
 }
 
 // ── 主入口 ────────────────────────────────────────────────
 
-export function reformatAll(assignments?: Record<string, PageType>): string {
+export async function reformatAll(
+  assignments?: Record<string, PageType>,
+  onProgress?: (current: number, total: number) => void,
+): Promise<string> {
   const app  = window.Application;
   const pres = app?.ActivePresentation;
   if (!pres) throw new Error('请先在 WPS 中打开一个演示文稿');
@@ -348,14 +353,16 @@ export function reformatAll(assignments?: Record<string, PageType>): string {
       const pageType = assignments?.[String(i)] ?? classifySlide(slide, i, total).type;
 
       if (pageType === 'cover' || pageType === 'end') {
-        applyCoverEndLayout(slide, slideW, slideH);
+        await applyCoverEndLayout(slide, slideW, slideH);
       } else {
-        applyContentLayout(slide, slideW, slideH);
+        await applyContentLayout(slide, slideW, slideH);
       }
       done++;
     } catch {
       failed.push(i);
     }
+
+    onProgress?.(i, total);
   }
 
   const suffix = failed.length ? `（第 ${failed.join('、')} 页处理失败）` : '';

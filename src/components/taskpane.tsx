@@ -100,7 +100,9 @@ export default function Taskpane() {
 
     setLastMsg('⚙️ 正在渲染到幻灯片…');
     try {
-      const customMsg = dispatchIntent(intent);
+      const customMsg = await dispatchIntent(intent, (current, total) => {
+        setLastMsg(`⚙️ 正在处理第 ${current} / ${total} 页…`);
+      });
       const successMsg = customMsg ?? (() => {
         if (intent.intent === 'restyle') return '✓ 样式已应用到所选元素';
         const label = intent.intent === 'chart'
